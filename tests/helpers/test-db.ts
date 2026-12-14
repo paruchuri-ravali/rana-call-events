@@ -1,6 +1,11 @@
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { expect } from "vitest";
 import { createDbClient, type DbClient, type DatabaseSql } from "../../src/db/client.js";
+import {
+  decodeEncryptionKey,
+  encryptSecret,
+  secretLast4,
+} from "../../src/lib/crypto.js";
 
 /**
  * Integration tests run against a real PostgreSQL database (docker compose
@@ -50,6 +55,14 @@ export const TEST_ACCOUNTS = {
   b: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
 } as const;
 
+/** Same development key used throughout the test suite. */
+export const TEST_SECRET_ENCRYPTION_KEY =
+  "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
+
+export function encryptTestSecret(secret: string): string {
+  return encryptSecret(secret, decodeEncryptionKey(TEST_SECRET_ENCRYPTION_KEY));
+}
+
 export async function insertWorkspace(
   sql: DatabaseSql,
   id: string,
@@ -59,27 +72,60 @@ export async function insertWorkspace(
   await sql`INSERT INTO workspaces (id, name, slug) VALUES (${id}, ${name}, ${slug})`;
 }
 
+export interface InsertProviderAccountOptions {
+  id: string;
+  workspaceId: string;
+  externalAccountId: string;
+  provider?: string;
+  /** Plaintext secret, encrypted with the test key before insertion. */
+  signingSecret?: string;
+  /** Pre-encrypted envelope, for decryption-failure tests. */
+  signingSecretEncrypted?: string;
+  previousSigningSecret?: string;
+  previousSigningSecretEncrypted?: string;
+  previousSecretExpiresAt?: Date | null;
+  enabled?: boolean;
+}
+
 export async function insertProviderAccount(
   sql: DatabaseSql,
-  options: {
-    id: string;
-    workspaceId: string;
-    externalAccountId: string;
-    signingSecret?: string;
-  },
+  options: InsertProviderAccountOptions,
 ): Promise<void> {
+  const signingSecretEncrypted =
+    options.signingSecret !== undefined
+      ? encryptTestSecret(options.signingSecret)
+      : (options.signingSecretEncrypted ?? "v1.test.test.test");
+
+  const previousSigningSecretEncrypted =
+    options.previousSigningSecret !== undefined
+      ? encryptTestSecret(options.previousSigningSecret)
+      : (options.previousSigningSecretEncrypted ?? null);
+
+  const last4 =
+    options.signingSecret !== undefined
+      ? secretLast4(options.signingSecret)
+      : "test";
+
+  const previousSecretExpiresAt = options.previousSecretExpiresAt
+    ? options.previousSecretExpiresAt.toISOString()
+    : null;
+
   await sql`
     INSERT INTO provider_accounts (
       id, workspace_id, provider, external_account_id,
-      signing_secret_encrypted, signing_secret_last4
+      signing_secret_encrypted, signing_secret_last4,
+      previous_signing_secret_encrypted, previous_secret_expires_at, enabled
     )
     VALUES (
       ${options.id},
       ${options.workspaceId},
-      'demo',
+      ${options.provider ?? "demo"},
       ${options.externalAccountId},
-      'v1.test.test.test',
-      'test'
+      ${signingSecretEncrypted},
+      ${last4},
+      ${previousSigningSecretEncrypted},
+      ${previousSecretExpiresAt}::timestamptz,
+      ${options.enabled ?? true}
     )
   `;
 }
@@ -180,12 +226,14 @@ export async function seedTenant(
   workspaceId: string,
   accountId: string,
   slug: string,
+  options: { signingSecret?: string; externalAccountId?: string } = {},
 ): Promise<void> {
   await insertWorkspace(sql, workspaceId, slug);
   await insertProviderAccount(sql, {
     id: accountId,
     workspaceId,
-    externalAccountId: `acct_${slug}`,
+    externalAccountId: options.externalAccountId ?? `acct_${slug}`,
+    signingSecret: options.signingSecret,
   });
 }
 

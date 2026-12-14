@@ -2,10 +2,13 @@ import { existsSync } from "node:fs";
 import { serve } from "@hono/node-server";
 import { ConfigError, loadConfig } from "./config.js";
 import { createDbClient, pingDatabase } from "./db/client.js";
+import { createPostgresWebhookRepository } from "./db/repositories/provider-events.js";
 import { createApp } from "./http/app.js";
+import { decodeEncryptionKey } from "./lib/crypto.js";
 import { toLogError } from "./lib/errors.js";
 import { createLogger } from "./lib/logger.js";
 import { describeDatabase } from "./lib/redact.js";
+import { createWebhookService } from "./webhooks/service.js";
 
 /**
  * Process entrypoint: load config -> build infrastructure -> listen ->
@@ -46,10 +49,23 @@ async function main(): Promise<void> {
     applicationName: config.SERVICE_NAME,
   });
 
+  // Decode the key once: an invalid key is a startup error, not a per-request
+  // failure. Individual provider secrets are decrypted per request.
+  const encryptionKey = decodeEncryptionKey(config.SECRET_ENCRYPTION_KEY);
+  const webhookService = createWebhookService({
+    repository: createPostgresWebhookRepository(db.sql),
+    encryptionKey,
+    signatureToleranceSeconds: config.WEBHOOK_SIGNATURE_TOLERANCE_SECONDS,
+  });
+
   const app = createApp({
     config,
     logger,
     checkDatabase: () => pingDatabase(db.sql),
+    webhooks: {
+      service: webhookService,
+      maxBodyBytes: config.WEBHOOK_MAX_BODY_BYTES,
+    },
   });
 
   const server = serve({ fetch: app.fetch, port: config.PORT }, (info) => {

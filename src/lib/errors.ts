@@ -15,6 +15,10 @@ export type ErrorCode =
   | "rate_limited"
   | "payload_too_large"
   | "invalid_signature"
+  | "malformed_json"
+  | "invalid_payload"
+  | "unsupported_event_type"
+  | "unsupported_media_type"
   | "service_unavailable"
   | "internal_error";
 
@@ -57,6 +61,24 @@ export const Errors = {
 
   badRequest: (message = "Invalid request") =>
     new AppError({ code: "bad_request", status: 400, message }),
+
+  invalidSignature: (message = "Invalid signature") =>
+    new AppError({ code: "invalid_signature", status: 401, message }),
+
+  malformedJson: (message = "Request body is not valid JSON") =>
+    new AppError({ code: "malformed_json", status: 400, message }),
+
+  invalidPayload: (message = "Payload does not match the expected schema") =>
+    new AppError({ code: "invalid_payload", status: 400, message }),
+
+  unsupportedEventType: (message = "Unsupported event type") =>
+    new AppError({ code: "unsupported_event_type", status: 422, message }),
+
+  unsupportedMediaType: (message = "Content-Type must be application/json") =>
+    new AppError({ code: "unsupported_media_type", status: 415, message }),
+
+  payloadTooLarge: (message = "Request body is too large") =>
+    new AppError({ code: "payload_too_large", status: 413, message }),
 
   serviceUnavailable: (message = "Service temporarily unavailable") =>
     new AppError({ code: "service_unavailable", status: 503, message, retryable: true }),

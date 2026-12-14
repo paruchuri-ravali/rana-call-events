@@ -4,9 +4,10 @@ Receives call-completed webhooks from a phone-call provider, stores each call
 exactly once, keeps per-workspace usage, and forwards signed webhooks to
 customer endpoints with retries and a dead-letter queue.
 
-> **Status: Phase 1 — database schema, migrations and dev seed.** Ingestion,
-> delivery, retry, DLQ, replay and tenancy enforcement land in the next phases.
-> This README is extended in each phase.
+> **Status: Phase 2 — signed inbound provider webhooks.** The service verifies
+> provider signatures over the exact raw body and persists events idempotently.
+> Call processing, usage, delivery, retry, DLQ, replay and tenancy enforcement
+> land in the next phases. This README is extended in each phase.
 
 ## Stack
 
@@ -83,30 +84,110 @@ to start with a readable list of invalid variables instead of failing later.
 | `DATABASE_SSL` | `false` | |
 | `API_KEY_PEPPER` | — | **required**, ≥ 32 chars; HMAC key for API-key digests |
 | `SECRET_ENCRYPTION_KEY` | — | **required**, base64 of 32 random bytes (AES-256-GCM) |
+| `WEBHOOK_MAX_BODY_BYTES` | `262144` | hard cap on an inbound provider webhook body |
+| `WEBHOOK_SIGNATURE_TOLERANCE_SECONDS` | `300` | allowed clock skew / replay window for `t` |
 | `LOG_LEVEL` | `info` | |
 | `READINESS_TIMEOUT_MS` | `2000` | |
 | `SHUTDOWN_TIMEOUT_MS` | `10000` | |
 | `TEST_DATABASE_URL` | — | tests only; never used by the server |
 
-## Endpoints (Phase 0)
+## Endpoints
 
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/health` | Liveness. No database access. |
 | `GET` | `/ready` | Readiness. Pings PostgreSQL with a timeout. |
+| `POST` | `/v1/webhooks/providers/:provider/:externalAccountId` | Signed provider webhook ingestion. |
+
+### Incoming provider webhook
+
+```
+POST /v1/webhooks/providers/demo/acct_acme_demo
+Content-Type: application/json
+X-Provider-Signature: t=1797242400,v1=14c77b8b...88f973
+
+{
+  "id": "evt_123",
+  "type": "call.completed",
+  "occurred_at": "2026-12-14T10:00:05.000Z",
+  "sequence": "9007199254740993",
+  "call": {
+    "id": "call_abc",
+    "direction": "inbound",
+    "status": "completed",
+    "from": "+15550000001",
+    "to": "+15550000002",
+    "started_at": "2026-12-14T10:00:00.000Z",
+    "ended_at": "2026-12-14T10:02:00.000Z",
+    "duration_seconds": 120
+  }
+}
+```
+
+The provider is resolved from the URL path and authenticated against the
+encrypted signing secret on `provider_accounts`. The request body is never
+allowed to select a workspace or provider account.
+
+**Signature format.** `X-Provider-Signature` is Stripe-style:
+
+```
+t=<unix-seconds>,v1=<hex HMAC-SHA256>
+```
+
+The HMAC is computed over `t + "." + <exact raw request body bytes>`. The body
+is verified before JSON parsing. The timestamp must be within
+`WEBHOOK_SIGNATURE_TOLERANCE_SECONDS` of the server clock. A previous signing
+secret is accepted during its configured rotation grace window.
+
+```bash
+BODY='{"id":"evt_123","type":"call.completed","occurred_at":"2026-12-14T10:00:05.000Z","sequence":"9007199254740993","call":{"id":"call_abc","direction":"inbound","status":"completed","from":"+15550000001","to":"+15550000002","started_at":"2026-12-14T10:00:00.000Z","ended_at":"2026-12-14T10:02:00.000Z","duration_seconds":120}}'
+TS=$(date +%s)
+SIG=$(printf '%s' "$TS.$BODY" | openssl dgst -sha256 -hmac "$PROVIDER_SIGNING_SECRET" -hex | awk '{print $2}')
+
+curl -sS -X POST \
+  "http://localhost:3000/v1/webhooks/providers/demo/acct_acme_demo" \
+  -H "content-type: application/json" \
+  -H "x-provider-signature: t=$TS,v1=$SIG" \
+  --data "$BODY"
+```
+
+Success responses:
+
+| Situation | Status | Body |
+|---|---|---|
+| New event | `202` | `{"status":"accepted","event_id":"…","duplicate":false}` |
+| Failed event requeued on the same row | `202` | `{"status":"accepted","event_id":"…","duplicate":true,"retried":true}` |
+| Duplicate of a received/processing/processed event | `200` | `{"status":"duplicate","event_id":"…","duplicate":true}` |
 
 Errors use one envelope:
 
 ```json
 {
   "error": {
-    "code": "internal_error",
-    "message": "An unexpected error occurred",
-    "retryable": true,
+    "code": "invalid_signature",
+    "message": "Invalid signature",
+    "retryable": false,
     "request_id": "0f3c…"
   }
 }
 ```
+
+| Condition | Status | Code |
+|---|---|---|
+| Unknown or disabled provider account | `404` | `not_found` |
+| Missing, malformed, stale or mismatched signature | `401` | `invalid_signature` |
+| Missing/wrong `Content-Type`, non-identity `Content-Encoding` | `415` | `unsupported_media_type` |
+| Body above `WEBHOOK_MAX_BODY_BYTES` | `413` | `payload_too_large` |
+| Empty or malformed JSON | `400` | `malformed_json` |
+| Payload fails validation | `400` | `invalid_payload` |
+| Event type other than `call.completed` | `422` | `unsupported_event_type` |
+| Database unavailable / transient | `503` | `service_unavailable` |
+
+Duplicate and retry handling is idempotent: `UNIQUE (provider_account_id,
+provider_event_id)` guarantees one row per provider event. A retry of a `failed`
+row rewrites the payload and requeues the same row without resetting
+`attempt_count`; `received`, `processing` and `processed` rows are never
+modified by an incoming delivery.
 
 Every response carries `x-request-id`; the same id appears in every log line for
 that request.
@@ -185,12 +266,19 @@ src/
   server.ts                 process lifecycle, graceful shutdown
   db/client.ts              PostgreSQL pool + Drizzle client
   db/schema/index.ts        all eight tables, constraints and indexes
+  db/repositories/          SQL persistence (provider events)
   db/migrate.ts             migration runner (pnpm db:migrate)
   db/seed.ts                idempotent development seed data
   db/seed-cli.ts            seed command wrapper (pnpm db:seed)
   http/app.ts               app wiring, error envelope, 404
   http/middleware/          request id + child logger
   http/routes/health.ts     /health, /ready
+  http/routes/provider-webhooks.ts  inbound webhook edge
+  webhooks/signature.ts     raw-body HMAC verification
+  webhooks/payload.ts       Zod envelope + call.completed validation
+  webhooks/service.ts       account resolution, verification, persistence
+  lib/body.ts               bounded raw-body reader
+  lib/datetime.ts           strict ISO-8601 timestamp validation
   lib/crypto.ts             API-key HMAC, AES-256-GCM secret envelopes
   lib/sequence.ts           bigint-safe provider sequence parsing
   lib/errors.ts             typed AppError, safe error serialization
@@ -200,7 +288,7 @@ src/
 drizzle/                    committed SQL migrations + snapshots
 tests/
   unit/                     config, crypto, sequences, logger, HTTP behaviour
-  integration/              schema constraints, seed, live readiness
+  integration/              schema constraints, seed, readiness, webhook ingestion
   helpers/                  test database and fixture helpers
 docker/initdb/              creates the isolated test database
 ```
@@ -242,15 +330,42 @@ docker/initdb/              creates the isolated test database
 - **Safe seeds.** Fixed UUIDs and obviously fake credentials, idempotent inserts,
   and a hard refusal to run in production.
 
+## Phase 2 design decisions
+
+- **Verify bytes, not objects.** The signature is checked against the exact raw
+  request body before `JSON.parse`. Re-serializing parsed JSON would change
+  whitespace and key order, and a body modified after signing would pass.
+- **Account from the URL, workspace from the database.** The path identifies the
+  provider account; the workspace comes from that authenticated row. The body
+  cannot choose either, and injected `workspace_id` fields are stripped.
+- **Idempotency is a database guarantee.** `INSERT … ON CONFLICT DO NOTHING`
+  creates at most one row per `(provider_account_id, provider_event_id)`. A
+  concurrent duplicate classifies as a duplicate instead of failing or
+  duplicating work.
+- **Retries rewrite the failed row atomically.** One conditional `UPDATE` sets
+  the new payload, timestamps and sequence and moves `failed → received`.
+  `attempt_count` is preserved for Phase 3 claim fencing; `received`,
+  `processing` and `processed` rows never match the guard.
+- **Bounded input.** `content-length` is checked first, and the stream is counted
+  chunk by chunk. Signature headers, candidate signatures and path identifiers
+  are length/format bounded.
+- **Strict timestamps.** A dedicated parser rejects impossible calendar dates and
+  offsets outside `-12:00 … +14:00` instead of relying on JavaScript's rollover
+  behaviour.
+- **Auth before parsing.** JSON decoding and Zod validation only run after the
+  signature succeeds. Unauthenticated bodies never reach the parser.
+- **No raw body storage.** The validated, stripped payload is stored; the signed
+  bytes exist only for the lifetime of the request.
+
 ## Phase roadmap
 
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Foundation: config, logging, health, Docker, tests | ✅ |
 | 1 | Schema, migrations, seed data | ✅ |
-| 2 | Tenancy and API-key authentication | ⏳ |
-| 3 | Signed inbound webhook ingestion; failed processing is marked retryable, never a successful duplicate | ⏳ |
-| 4 | Call upsert, usage ledger with auditable late-event corrections, delivery outbox | ⏳ |
+| 2 | Signed inbound provider webhooks: raw-body HMAC, idempotent persistence, retry-safe failed rows | ✅ |
+| 3 | Call upsert and background event processing (claim fencing, no duplicate effects) | ⏳ |
+| 4 | Usage ledger with auditable late-event corrections, delivery outbox | ⏳ |
 | 5 | Signed delivery, retries, exponential backoff | ⏳ |
 | 6 | Dead-letter queue and audited replay with an atomic claim (no duplicate concurrent attempts) | ⏳ |
 | 7 | Strong isolation: RLS enforced for a non-superuser database role | ⏳ |

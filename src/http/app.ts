@@ -2,14 +2,26 @@ import { Hono } from "hono";
 import type { Logger } from "pino";
 import type { Config } from "../config.js";
 import { AppError, Errors, toLogError } from "../lib/errors.js";
+import type { WebhookService } from "../webhooks/service.js";
 import { requestContext } from "./middleware/request-context.js";
 import { healthRoutes } from "./routes/health.js";
+import { providerWebhookRoutes } from "./routes/provider-webhooks.js";
 import type { AppEnv } from "./types.js";
+
+export interface WebhookHttpDependencies {
+  service: WebhookService;
+  maxBodyBytes: number;
+}
 
 export interface AppDependencies {
   config: Config;
   logger: Logger;
   checkDatabase: () => Promise<void>;
+  /**
+   * Optional so Phase 0 unit tests can build an app without a webhook service.
+   * `server.ts` always supplies it.
+   */
+  webhooks?: WebhookHttpDependencies;
 }
 
 /**
@@ -78,6 +90,10 @@ export function createApp(deps: AppDependencies): Hono<AppEnv> {
   );
 
   app.route("/", healthRoutes(deps));
+
+  if (deps.webhooks) {
+    app.route("/", providerWebhookRoutes(deps.webhooks));
+  }
 
   return app;
 }

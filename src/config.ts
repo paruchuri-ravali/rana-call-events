@@ -46,6 +46,16 @@ export const envSchema = z.object({
     }
   }, "must be a base64-encoded 32-byte key"),
 
+  /** Hard cap on an inbound provider webhook body, in bytes. */
+  WEBHOOK_MAX_BODY_BYTES: z.coerce.number().int().min(1).max(5_242_880).default(262_144),
+  /** Replay window for the `t` value in X-Provider-Signature, in seconds. */
+  WEBHOOK_SIGNATURE_TOLERANCE_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(86_400)
+    .default(300),
+
   LOG_LEVEL: z
     .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
     .default("info"),
