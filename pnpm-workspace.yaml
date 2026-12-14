@@ -1,0 +1,5 @@
+allowBuilds:
+  esbuild: true
+# pnpm 12 reads build-script approvals and overrides from this file.
+# esbuild ships a platform binary that must be linked by its install script;
+# it is the only dependency we allow to run one.

@@ -1,0 +1,25 @@
+name: rana-call-events
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: rana-call-events-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: rana
+      POSTGRES_PASSWORD: rana_dev_password
+      POSTGRES_DB: rana_call_events
+    ports:
+      # 5433 on the host avoids colliding with an existing local PostgreSQL.
+      - "5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rana -d rana_call_events"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres-data:

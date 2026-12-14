@@ -1,0 +1,71 @@
+import { z } from "zod";
+
+/**
+ * All runtime configuration flows through this file.
+ *
+ * Why a dedicated module instead of reading `process.env` everywhere?
+ *  1. The process either starts with a valid configuration or fails loudly at
+ *     boot. We never discover a missing variable halfway through a request.
+ *  2. Every value has a type (`PORT` is a number, `DATABASE_SSL` is a boolean).
+ *  3. Tests can parse an arbitrary env object without mutating `process.env`.
+ */
+
+const postgresUrl = z
+  .string()
+  .min(1)
+  .refine((value) => {
+    try {
+      const url = new URL(value);
+      return url.protocol === "postgres:" || url.protocol === "postgresql:";
+    } catch {
+      return false;
+    }
+  }, "must be a postgres:// or postgresql:// connection string");
+
+export const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  SERVICE_NAME: z.string().min(1).default("rana-call-events"),
+  SERVICE_VERSION: z.string().min(1).default("0.1.0"),
+
+  PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+  SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(500).max(60_000).default(10_000),
+  READINESS_TIMEOUT_MS: z.coerce.number().int().min(100).max(10_000).default(2_000),
+
+  DATABASE_URL: postgresUrl,
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+  DATABASE_SSL: z.stringbool().default(false),
+
+  LOG_LEVEL: z
+    .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
+    .default("info"),
+});
+
+export type Config = z.infer<typeof envSchema>;
+
+/**
+ * Thrown when the environment is invalid. Holds readable issue strings only —
+ * never the offending values, because they can contain credentials.
+ */
+export class ConfigError extends Error {
+  readonly issues: string[];
+
+  constructor(issues: string[]) {
+    super(`Invalid environment configuration:\n- ${issues.join("\n- ")}`);
+    this.name = "ConfigError";
+    this.issues = issues;
+  }
+}
+
+export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
+  const result = envSchema.safeParse(env);
+
+  if (!result.success) {
+    const issues = result.error.issues.map((issue) => {
+      const path = issue.path.map(String).join(".") || "(root)";
+      return `${path}: ${issue.message}`;
+    });
+    throw new ConfigError(issues);
+  }
+
+  return result.data;
+}
