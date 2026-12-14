@@ -1,5 +1,6 @@
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { schema } from "./schema/index.js";
 
 /**
  * Single place where the PostgreSQL connection pool is created.
@@ -10,7 +11,7 @@ import postgres from "postgres";
  */
 
 export type DatabaseSql = ReturnType<typeof postgres>;
-export type Database = PostgresJsDatabase<Record<string, never>>;
+export type Database = PostgresJsDatabase<typeof schema>;
 
 export interface DbClientOptions {
   url: string;
@@ -38,7 +39,7 @@ export function createDbClient(options: DbClientOptions): DbClient {
 
   return {
     sql,
-    db: drizzle(sql),
+    db: drizzle(sql, { schema }),
     close: async () => {
       await sql.end({ timeout: 5 });
     },

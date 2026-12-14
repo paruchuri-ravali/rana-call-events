@@ -3,6 +3,8 @@ import { ConfigError, loadConfig } from "../../src/config.js";
 
 const baseEnv = {
   DATABASE_URL: "postgres://user:pass@localhost:5432/rana_test",
+  API_KEY_PEPPER: "test-pepper-0123456789abcdef0123456789abcdef",
+  SECRET_ENCRYPTION_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
 };
 
 describe("loadConfig", () => {
@@ -56,6 +58,19 @@ describe("loadConfig", () => {
   it("rejects an out-of-range port", () => {
     expect(() => loadConfig({ ...baseEnv, PORT: "70000" })).toThrow(ConfigError);
     expect(() => loadConfig({ ...baseEnv, PORT: "not-a-number" })).toThrow(ConfigError);
+  });
+
+  it("requires a strong API key pepper", () => {
+    expect(() => loadConfig({ ...baseEnv, API_KEY_PEPPER: "too-short" })).toThrow(ConfigError);
+  });
+
+  it("requires a base64-encoded 32-byte encryption key", () => {
+    expect(() =>
+      loadConfig({ ...baseEnv, SECRET_ENCRYPTION_KEY: Buffer.from("short").toString("base64") }),
+    ).toThrow(ConfigError);
+    expect(() =>
+      loadConfig({ ...baseEnv, SECRET_ENCRYPTION_KEY: "not base64 at all" }),
+    ).toThrow(ConfigError);
   });
 
   it("never echoes credentials in its error message", () => {

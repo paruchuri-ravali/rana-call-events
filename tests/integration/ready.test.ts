@@ -44,7 +44,12 @@ describe("PostgreSQL connectivity", () => {
 
   it("serves /ready with the real database check", async () => {
     const app = createApp({
-      config: loadConfig({ NODE_ENV: "test", DATABASE_URL: databaseUrl }),
+      config: loadConfig({
+        NODE_ENV: "test",
+        DATABASE_URL: databaseUrl,
+        API_KEY_PEPPER: "test-pepper-0123456789abcdef0123456789abcdef",
+        SECRET_ENCRYPTION_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+      }),
       logger,
       checkDatabase: () => pingDatabase(db.sql),
     });

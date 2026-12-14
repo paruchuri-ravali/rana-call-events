@@ -7,6 +7,8 @@ import { createLogger } from "../../src/lib/logger.js";
 const config = loadConfig({
   NODE_ENV: "test",
   DATABASE_URL: "postgres://user:pass@localhost:5432/rana_test",
+  API_KEY_PEPPER: "test-pepper-0123456789abcdef0123456789abcdef",
+  SECRET_ENCRYPTION_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
 });
 
 const logger = createLogger({
@@ -66,6 +68,8 @@ describe("health endpoints", () => {
       config: loadConfig({
         NODE_ENV: "test",
         DATABASE_URL: "postgres://user:pass@localhost:5432/rana_test",
+        API_KEY_PEPPER: "test-pepper-0123456789abcdef0123456789abcdef",
+        SECRET_ENCRYPTION_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
         READINESS_TIMEOUT_MS: "100",
       }),
       logger,

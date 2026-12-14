@@ -35,6 +35,17 @@ export const envSchema = z.object({
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
   DATABASE_SSL: z.stringbool().default(false),
 
+  /** Server-side pepper for HMAC-SHA256 API-key digests. Never in the DB. */
+  API_KEY_PEPPER: z.string().min(32, "must be at least 32 characters"),
+  /** Base64-encoded 32-byte AES-256-GCM key for webhook/provider secrets. */
+  SECRET_ENCRYPTION_KEY: z.string().refine((value) => {
+    try {
+      return Buffer.from(value, "base64").length === 32;
+    } catch {
+      return false;
+    }
+  }, "must be a base64-encoded 32-byte key"),
+
   LOG_LEVEL: z
     .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
     .default("info"),
