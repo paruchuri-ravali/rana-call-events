@@ -14,6 +14,7 @@ import {
   type ValidatedEvent,
 } from "./payload.js";
 import { verifySignature } from "./signature.js";
+import { publishChange } from "../services/change-bus.js";
 
 /**
  * Incoming webhook orchestration.
@@ -129,6 +130,8 @@ export function createWebhookService(
         event,
         signatureTimestamp,
       );
+
+      publishChange(account.workspaceId, "event_ingested");
 
       input.logger.info(
         {

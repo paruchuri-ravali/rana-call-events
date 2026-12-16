@@ -6,6 +6,7 @@ import type { WebhookRepository } from "../db/repositories/provider-events.js";
 import { createCallProcessingService } from "./call-processing.service.js";
 import { parseProviderEventPayload } from "../handlers/payload.js";
 import { toLogError } from "../helpers/errors.js";
+import { publishChange } from "./change-bus.js";
 
 /**
  * Background provider-event worker.
@@ -252,7 +253,9 @@ export function createProviderEventWorker(
         const claimed = await processing.claimEvent(workspaceId);
         if (!claimed) break;
         result.claimed += 1;
+        publishChange(workspaceId, "event_claimed");
         const outcome = await processClaimed(claimed, workspaceId);
+        publishChange(workspaceId, `event_${outcome}`);
         if (outcome === "processed") result.processed += 1;
         else if (outcome === "failed") result.failed += 1;
         else result.stale += 1;

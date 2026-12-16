@@ -17,6 +17,11 @@ import type { ScopedSql } from "../../db/workspace-scope.js";
 
 export interface ApiKeyAuthOptions {
   sql: DatabaseSql;
+  /**
+   * Run the rest of the request inside the caller's workspace scope (default).
+   * Long-lived streams pass false so they do not hold a reserved connection.
+   */
+  scope?: boolean;
   pepper: string;
 }
 
@@ -38,8 +43,19 @@ export function createApiKeyAuth(
   options: ApiKeyAuthOptions,
 ): MiddlewareHandler<AppEnv> {
   const { sql, pepper } = options;
+  const scope = options.scope !== false;
 
   return async (c, next) => {
+    // Several route files register this middleware on overlapping paths (for
+    // example /v1/events/*). A request that has already been authenticated, and
+    // is therefore already inside its workspace scope, must not authenticate
+    // again: the nested run would repeat the key lookup and try the
+    // last_used_at update as the restricted tenant role.
+    if (c.get("workspaceId") && c.get("apiKeyId")) {
+      await next();
+      return;
+    }
+
     const token = extractToken(c);
     const prefix = token ? PREFIX_PATTERN.exec(token)?.[1] : undefined;
     if (!token || !prefix) {
@@ -103,7 +119,7 @@ export function createApiKeyAuth(
     }
 
     // Everything downstream runs as the tenant role with RLS enforced.
-    const run = (sql as Partial<ScopedSql>).inWorkspace;
+    const run = scope ? (sql as Partial<ScopedSql>).inWorkspace : undefined;
     if (run) {
       await run(row.workspace_id, async () => {
         await next();

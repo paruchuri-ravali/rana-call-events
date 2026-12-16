@@ -15,6 +15,8 @@ import { dashboardRoutes } from "./routes/dashboard.js";
 import { createDemoTestEventService } from "../services/demo-test-event.service.js";
 import { decodeEncryptionKey } from "../helpers/crypto.js";
 import type { AppEnv } from "../types.ts";
+import { streamSSE } from "hono/streaming";
+import { publishChange, subscribeChanges } from "../services/change-bus.js";
 
 export interface WebhookHttpDependencies {
   service: WebhookService;
@@ -127,9 +129,50 @@ export function createApp(deps: AppDependencies): Hono<AppEnv> {
     app.route("/", providerWebhookRoutes(deps.webhooks));
   }
 
+  // Any successful authenticated write (dashboard, Postman, scripts) tells the
+  // workspace's open dashboards to reload. Registered before the routes so it
+  // wraps them and can read the workspace id the auth middleware sets.
+  app.use("/v1/*", async (c, next) => {
+    await next();
+    if (c.req.method === "GET" || c.req.method === "OPTIONS") return;
+    const workspaceId = c.get("workspaceId");
+    if (workspaceId && c.res.status < 400) publishChange(workspaceId, "api_write");
+  });
+
   const apiKeyAuth = deps.sql
     ? createApiKeyAuth({ sql: deps.sql, pepper: deps.config.API_KEY_PEPPER })
     : undefined;
+
+  if (deps.sql) {
+    // Server-sent events: a long-lived response that sends a tiny "change"
+    // message whenever something in this workspace changes. Authenticated like
+    // every other route, but not scoped, so it holds no database connection.
+    const streamAuth = createApiKeyAuth({
+      sql: deps.sql,
+      pepper: deps.config.API_KEY_PEPPER,
+      scope: false,
+    });
+    app.use("/v1/stream", streamAuth);
+    app.get("/v1/stream", (c) => {
+      const workspaceId = c.get("workspaceId");
+      if (!workspaceId) return c.body(null, 401);
+      c.header("Cache-Control", "no-cache, no-transform");
+      c.header("X-Accel-Buffering", "no");
+      return streamSSE(c, async (stream) => {
+        await stream.writeSSE({ event: "ready", data: "{}" });
+        const unsubscribe = subscribeChanges(workspaceId, (signal) => {
+          void stream.writeSSE({ event: "change", data: JSON.stringify(signal) }).catch(() => {});
+        });
+        stream.onAbort(unsubscribe);
+        while (!stream.aborted) {
+          await stream.sleep(20_000);
+          if (stream.aborted) break;
+          await stream.writeSSE({ event: "ping", data: "{}" });
+        }
+        unsubscribe();
+      });
+    });
+  }
 
   app.route(
     "/",
