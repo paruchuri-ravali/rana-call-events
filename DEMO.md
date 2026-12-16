@@ -1,4 +1,4 @@
-# Interview demo guide (≈ 10 minutes)
+# Demo guide 
 
 Everything runs locally and free: PostgreSQL in Docker, the Hono API, and a
 React dashboard. No paid services.
