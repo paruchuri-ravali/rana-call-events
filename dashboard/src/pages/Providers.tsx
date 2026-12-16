@@ -13,7 +13,6 @@ export function ProvidersPage() {
   const query = useQuery({
     queryKey: ["provider-accounts"],
     queryFn: api.providerAccounts,
-    refetchInterval: 10_000,
   });
   useHandleUnauthorized(query.error);
   const origin =

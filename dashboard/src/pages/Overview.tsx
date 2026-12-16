@@ -69,18 +69,16 @@ export function OverviewPage({
   onOpenEvent: (id: string) => void;
   onNavigate: (view: string) => void;
 }) {
-  const stats = useQuery({ queryKey: ["stats"], queryFn: api.stats, refetchInterval: 5_000 });
+  const stats = useQuery({ queryKey: ["stats"], queryFn: api.stats });
   const recent = useQuery({
     queryKey: ["events", "overview"],
     queryFn: () => api.events({ limit: 100, offset: 0 }),
-    refetchInterval: 5_000,
   });
   const failures = useQuery({
     queryKey: ["events", "overview-failed"],
     queryFn: () => api.events({ status: "failed", limit: 5, offset: 0 }),
-    refetchInterval: 5_000,
   });
-  const health = useQuery({ queryKey: ["health"], queryFn: fetchSystemHealth, refetchInterval: 10_000 });
+  const health = useQuery({ queryKey: ["health"], queryFn: fetchSystemHealth });
   useHandleUnauthorized(stats.error);
 
   const buckets = useMemo(() => bucketEvents(recent.data?.events ?? []), [recent.data]);

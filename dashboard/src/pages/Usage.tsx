@@ -18,7 +18,6 @@ export function UsagePage() {
   const query = useQuery({
     queryKey: ["usage"],
     queryFn: api.usage,
-    refetchInterval: 5_000,
   });
   useHandleUnauthorized(query.error);
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -28,6 +28,7 @@ import {
 import { ScenarioPanel } from "@/pages/Scenario";
 import { DEMO_REASONS } from "@/lib/failure";
 import { cn, shortId, timeAgo } from "@/lib/utils";
+import { refreshSoon } from "@/lib/refresh";
 
 const STORAGE_KEY = "rana_demo_current_event";
 const DLQ_THRESHOLD = 5;
@@ -69,20 +70,26 @@ export function DemoPage({ onOpenEvent }: { onOpenEvent: (id: string) => void })
     queryKey: ["event", current],
     queryFn: () => api.eventDetail(current!),
     enabled: !!current,
-    refetchInterval: 1_000,
   });
+  // The remembered event can disappear (database reset, different workspace).
+  // Forget it instead of showing an error.
+  useEffect(() => {
+    if (current && detail.error instanceof ApiError && detail.error.status === 404) {
+      setCurrent(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, detail.error]);
+
   const events = useQuery({
     queryKey: ["demo-feed-events"],
     queryFn: () => api.events({ limit: 25, offset: 0 }),
-    refetchInterval: 1_500,
   });
   const deliveries = useQuery({
     queryKey: ["demo-feed-deliveries"],
     queryFn: () => api.deliveries({ limit: 25, offset: 0 }),
-    refetchInterval: 1_500,
   });
 
-  const refresh = () => void qc.invalidateQueries();
+  const refresh = () => refreshSoon(qc);
   const e = detail.data?.event;
   const inDlq = !!e && e.status === "failed" && e.failure_count >= DLQ_THRESHOLD;
 

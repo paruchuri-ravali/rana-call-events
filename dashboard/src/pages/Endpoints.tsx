@@ -22,7 +22,6 @@ export function EndpointsPage() {
   const query = useQuery({
     queryKey: ["endpoints"],
     queryFn: api.endpoints,
-    refetchInterval: 30_000,
   });
   useHandleUnauthorized(query.error);
   const endpoints = query.data?.endpoints ?? [];

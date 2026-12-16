@@ -27,6 +27,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatDuration } from "@/lib/utils";
+import { refreshSoon } from "@/lib/refresh";
 
 const STORAGE_KEY = "rana_demo_run";
 
@@ -189,7 +190,7 @@ export function ScenarioPanel() {
       } catch {
         /* ignore */
       }
-      void queryClient.invalidateQueries();
+      refreshSoon(queryClient);
     },
     onError: (e) =>
       setError(
@@ -214,20 +215,30 @@ export function ScenarioPanel() {
     queryKey: ["demo-events", run?.run_id],
     queryFn: () => api.events({ limit: 100, offset: 0 }),
     enabled: !!run,
-    refetchInterval: 1_500,
   });
   const deliveriesQ = useQuery({
     queryKey: ["demo-deliveries", run?.run_id],
     queryFn: () => api.deliveries({ limit: 100, offset: 0 }),
     enabled: !!run,
-    refetchInterval: 1_500,
   });
   const callsQ = useQuery({
     queryKey: ["demo-calls", run?.run_id],
     queryFn: () => api.calls({ limit: 100, offset: 0 }),
     enabled: !!run,
-    refetchInterval: 1_500,
   });
+
+  // After a database reset the remembered run points at events that no longer
+  // exist. Forget it, but only when that is certain: the list is complete (not
+  // truncated), none of the run's events are in it, and it was fetched after
+  // this run started.
+  useEffect(() => {
+    if (!state || !eventsQ.isSuccess || eventsQ.dataUpdatedAt <= state.startedAt) return;
+    const { events, total } = eventsQ.data;
+    if (total > events.length) return;
+    const ids = new Set(events.map((e) => e.id));
+    if (state.run.steps.every((s) => !ids.has(s.event_id))) reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, eventsQ.isSuccess, eventsQ.dataUpdatedAt]);
 
   const view = useMemo(() => {
     if (!run) return null;

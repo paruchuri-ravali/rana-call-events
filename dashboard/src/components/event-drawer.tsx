@@ -25,6 +25,7 @@ import {
 } from "@/components/lifecycle";
 import { DEMO_REASONS } from "@/lib/failure";
 import { formatDateTime, formatDuration } from "@/lib/utils";
+import { refreshSoon } from "@/lib/refresh";
 
 /** Same default as the backend RETRY_MAX_ATTEMPTS. */
 const DLQ_THRESHOLD = 5;
@@ -46,14 +47,10 @@ export function EventDrawer({
     queryKey: ["event", eventId],
     queryFn: () => api.eventDetail(eventId!),
     enabled: !!eventId,
-    refetchInterval: (q) => {
-      const st = (q.state.data as any)?.event?.status as string | undefined;
-      return st === "processed" ? 5_000 : 1_500;
-    },
   });
   useHandleUnauthorized(query.error);
 
-  const refresh = () => qc.invalidateQueries();
+  const refresh = () => refreshSoon(qc);
 
   const retry = useMutation({
     mutationFn: () => api.scheduleRetry(eventId!),

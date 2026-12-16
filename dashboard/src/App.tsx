@@ -44,6 +44,8 @@ import { EventDrawer } from "@/components/event-drawer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { refreshSoon } from "@/lib/refresh";
+import { useLiveUpdates } from "@/lib/live-updates";
 
 type ViewName =
   | "overview"
@@ -134,7 +136,7 @@ function LockScreen() {
       if (res.status === 401) return setError("Invalid API key — check the key and try again.");
       if (!res.ok) return setError(`Backend returned ${res.status}. Is the API running on :3000?`);
       connect(key);
-      void qc.invalidateQueries();
+      refreshSoon(qc);
     } catch {
       setError("Could not reach the backend. Start it with `npm run dev` (API on :3000).");
     } finally {
@@ -238,10 +240,11 @@ function DashboardShell() {
     return () => clearInterval(t);
   }, []);
 
-  const stats = useQuery({ queryKey: ["stats"], queryFn: api.stats, refetchInterval: 5_000 });
-  const health = useQuery({ queryKey: ["health"], queryFn: fetchSystemHealth, refetchInterval: 10_000 });
+  const stats = useQuery({ queryKey: ["stats"], queryFn: api.stats });
+  const health = useQuery({ queryKey: ["health"], queryFn: fetchSystemHealth });
   const workspace = useQuery({ queryKey: ["workspace"], queryFn: api.workspace });
   const fetching = useIsFetching() > 0;
+  const live = useLiveUpdates(apiKey, qc);
 
   const wsName =
     workspace.data?.workspace.name ?? demoWorkspaceFor(apiKey)?.label ?? "Workspace";
@@ -256,7 +259,7 @@ function DashboardShell() {
       toast.success("Sample event ingested", {
         description: "Signed server-side and sent through the real webhook pipeline.",
       });
-      void qc.invalidateQueries();
+      refreshSoon(qc);
       setEventId(data.event_id);
     },
     onError: (e) =>
@@ -347,7 +350,7 @@ function DashboardShell() {
                     setSwitchOpen(false);
                     setView("overview");
                     setEventId(null);
-                    void qc.invalidateQueries();
+                    refreshSoon(qc);
                     toast.success(`Switched to ${w.label}`);
                   }}
                   className={cn(
@@ -425,6 +428,16 @@ function DashboardShell() {
             >
               <span className={cn("size-2 rounded-full", healthy ? "live-dot bg-emerald-500" : "bg-red-500")} />
               {healthy ? "All systems operational" : "API unreachable"}
+            </span>
+            <span
+              className={cn(
+                "hidden items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs md:flex",
+                live ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-slate-50 text-slate-500",
+              )}
+              title={live ? "Receiving live updates from the API" : "Live updates are disconnected. Use the refresh button."}
+            >
+              <span className={cn("size-1.5 rounded-full", live ? "live-dot bg-emerald-500" : "bg-slate-400")} />
+              {live ? "Live" : "Offline"}
             </span>
             <span className="hidden text-xs tabular-nums text-slate-500 md:block">
               {updatedAgo === null ? "Loading…" : `Updated ${updatedAgo}s ago`}

@@ -30,10 +30,9 @@ export function CallsPage() {
   const query = useQuery({
     queryKey: ["calls", page],
     queryFn: () => api.calls({ limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
-    refetchInterval: 5_000,
   });
   useHandleUnauthorized(query.error);
-  const stats = useQuery({ queryKey: ["stats"], queryFn: api.stats, refetchInterval: 5_000 });
+  const stats = useQuery({ queryKey: ["stats"], queryFn: api.stats });
 
   return (
     <div className="space-y-6">

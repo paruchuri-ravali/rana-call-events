@@ -9,17 +9,18 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/states";
 import { classifyReason } from "@/lib/failure";
 import { shortId, timeAgo } from "@/lib/utils";
+import { refreshSoon } from "@/lib/refresh";
 
 export function DlqPage({ onOpenEvent }: { onOpenEvent: (id: string) => void }) {
   const qc = useQueryClient();
-  const query = useQuery({ queryKey: ["dlq"], queryFn: api.dlq, refetchInterval: 5_000 });
+  const query = useQuery({ queryKey: ["dlq"], queryFn: api.dlq });
   useHandleUnauthorized(query.error);
 
   const replay = useMutation({
     mutationFn: (id: string) => api.replayEvent(id),
     onSuccess: () => {
       toast.success("Event replayed", { description: "Reset to received; a worker will reprocess it." });
-      void qc.invalidateQueries();
+      refreshSoon(qc);
     },
     onError: (e) => toast.error(e instanceof ApiError ? e.message : "Replay failed"),
   });

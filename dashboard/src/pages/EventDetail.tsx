@@ -15,6 +15,7 @@ import {
 import { EventTimeline } from "@/components/event-timeline";
 import { ErrorState } from "@/components/states";
 import { formatDateTime, formatDuration } from "@/lib/utils";
+import { refreshSoon } from "@/lib/refresh";
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -37,11 +38,6 @@ export function EventDetailPage({
   const query = useQuery({
     queryKey: ["event", eventId],
     queryFn: () => api.eventDetail(eventId),
-    // Poll while the event is still moving through the pipeline.
-    refetchInterval: (q) => {
-      const status = (q.state.data as any)?.event?.status as string | undefined;
-      return status === "processed" || status === "failed" ? false : 2_000;
-    },
   });
   useHandleUnauthorized(query.error);
   const queryClient = useQueryClient();
@@ -57,7 +53,7 @@ export function EventDetailPage({
       for (let i = 0; i < times; i++) {
         await api.failEvent(eventId, "Simulated processing error (demo)");
       }
-      await queryClient.invalidateQueries();
+      refreshSoon(queryClient);
     } catch (e) {
       setActionError(e instanceof ApiError ? e.message : "Action failed");
     } finally {

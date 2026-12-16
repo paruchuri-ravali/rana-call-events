@@ -20,7 +20,7 @@ export function EventsPage({ onOpenEvent }: { onOpenEvent: (id: string) => void 
   const [search, setSearch] = useState("");
   const [eventType, setEventType] = useState("");
 
-  const stats = useQuery({ queryKey: ["stats"], queryFn: api.stats, refetchInterval: 5_000 });
+  const stats = useQuery({ queryKey: ["stats"], queryFn: api.stats });
   const query = useQuery({
     queryKey: ["events", status, page, search, eventType],
     queryFn: () =>
@@ -31,7 +31,6 @@ export function EventsPage({ onOpenEvent }: { onOpenEvent: (id: string) => void 
         limit: PAGE_SIZE,
         offset: page * PAGE_SIZE,
       }),
-    refetchInterval: 5_000,
     placeholderData: (prev) => prev,
   });
   useHandleUnauthorized(query.error);

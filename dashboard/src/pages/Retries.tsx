@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState, ErrorState, PaginationControls, TableSkeleton } from "@/components/states";
 import { shortId, timeUntil } from "@/lib/utils";
+import { refreshSoon } from "@/lib/refresh";
 
 const PAGE_SIZE = 15;
 const DLQ_THRESHOLD = 5;
@@ -19,7 +20,6 @@ export function RetriesPage({ onOpenEvent }: { onOpenEvent: (id: string) => void
   const query = useQuery({
     queryKey: ["events", "failed", page],
     queryFn: () => api.events({ status: "failed", limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
-    refetchInterval: 5_000,
   });
   useHandleUnauthorized(query.error);
 
@@ -27,7 +27,7 @@ export function RetriesPage({ onOpenEvent }: { onOpenEvent: (id: string) => void
     mutationFn: (id: string) => api.scheduleRetry(id),
     onSuccess: () => {
       toast.success("Retry scheduled", { description: "Re-queued after exponential backoff." });
-      void qc.invalidateQueries();
+      refreshSoon(qc);
     },
     onError: (e) => toast.error(e instanceof ApiError ? e.message : "Scheduling retry failed"),
   });

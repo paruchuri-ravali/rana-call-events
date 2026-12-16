@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EmptyState, ErrorState, PaginationControls, TableSkeleton } from "@/components/states";
 import { explainDelivery } from "@/lib/failure";
 import { cn, formatDateTime, shortId, timeAgo, timeUntil } from "@/lib/utils";
+import { refreshSoon } from "@/lib/refresh";
 
 const PAGE_SIZE = 20;
 const FILTERS = ["all", "delivered", "failed", "dead_letter"] as const;
@@ -19,22 +20,21 @@ export function DeliveriesPage({ onOpenEvent }: { onOpenEvent: (id: string) => v
   const [page, setPage] = useState(0);
   const qc = useQueryClient();
 
-  const stats = useQuery({ queryKey: ["stats"], queryFn: api.stats, refetchInterval: 5_000 });
-  const endpoints = useQuery({ queryKey: ["endpoints"], queryFn: api.endpoints, refetchInterval: 15_000 });
+  const stats = useQuery({ queryKey: ["stats"], queryFn: api.stats });
+  const endpoints = useQuery({ queryKey: ["endpoints"], queryFn: api.endpoints });
   const urlById = new Map((endpoints.data?.endpoints ?? []).map((e) => [e.id, e.url]));
 
   const query = useQuery({
     queryKey: ["deliveries", status, page],
     queryFn: () =>
       api.deliveries({ status: status === "all" ? undefined : status, limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
-    refetchInterval: 5_000,
     placeholderData: (p) => p,
   });
   useHandleUnauthorized(query.error);
 
   const done = (msg: string) => () => {
     toast.success(msg);
-    void qc.invalidateQueries();
+    refreshSoon(qc);
   };
   const retry = useMutation({
     mutationFn: (id: string) => api.retryDelivery(id),
