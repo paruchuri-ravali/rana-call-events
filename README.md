@@ -4,10 +4,11 @@ Receives call-completed webhooks from a phone-call provider, stores each call
 exactly once, keeps per-workspace usage, and forwards signed webhooks to
 customer endpoints with retries and a dead-letter queue.
 
-> **Status: Phase 2 — signed inbound provider webhooks.** The service verifies
-> provider signatures over the exact raw body and persists events idempotently.
-> Call processing, usage, delivery, retry, DLQ, replay and tenancy enforcement
-> land in the next phases. This README is extended in each phase.
+> **Status: Phases 0–7 implemented.** Signed provider webhooks, call
+> processing, usage ledger, customer delivery with retries, DLQ and replay, and
+> database-enforced tenant isolation (row-level security). Phase 8 (final docs,
+> demo script, full failure-path suite) is in progress. This README is extended
+> in each phase.
 
 ## Stack
 
@@ -23,24 +24,24 @@ customer endpoints with retries and a dead-letter queue.
 
 ## Quick start
 
-Prerequisites: Node.js ≥ 22, pnpm, Docker with Compose.
+Prerequisites: Node.js ≥ 22, npm, Docker with Compose.
 
 ```bash
 # 1. Install dependencies
-pnpm install
+npm install
 
 # 2. Start PostgreSQL (host port 5433, includes a separate test database)
-pnpm db:up
+npm run db:up
 
 # 3. Environment defaults (already created for the local demo)
 cp .env.example .env
 
 # 4. Apply migrations and load development seed data
-pnpm db:migrate
-pnpm db:seed
+npm run db:migrate
+npm run db:seed
 
 # 5. Run the service
-pnpm dev
+npm run dev
 
 # 6. Verify
 curl -s localhost:3000/health
@@ -58,17 +59,17 @@ Expected:
 
 | Script | Purpose |
 |---|---|
-| `pnpm dev` | Watch mode via `tsx` |
-| `pnpm build` | Compile to `dist/` |
-| `pnpm start` | Run the compiled build |
-| `pnpm typecheck` | Typecheck `src/` **and** `tests/` |
-| `pnpm test` | Unit tests (no database needed) |
-| `pnpm test:integration` | Integration tests (needs `pnpm db:up`) |
-| `pnpm test:all` | Both suites |
-| `pnpm db:generate` | Diff `src/db/schema` into a new SQL migration in `drizzle/` |
-| `pnpm db:migrate` | Apply pending migrations (idempotent) |
-| `pnpm db:seed` | Load development data; refuses to run in production |
-| `pnpm db:up` / `db:down` / `db:reset` | Local PostgreSQL lifecycle |
+| `npm run dev` | Watch mode via `tsx` |
+| `npm run build` | Compile to `dist/` |
+| `npm start` | Run the compiled build |
+| `npm run typecheck` | Typecheck `src/` **and** `tests/` |
+| `npm test` | Unit tests (no database needed) |
+| `npm run test:integration` | Integration tests (needs `npm run db:up`) |
+| `npm run test:all` | Both suites |
+| `npm run db:generate` | Diff `src/db/schema` into a new SQL migration in `drizzle/` |
+| `npm run db:migrate` | Apply pending migrations (idempotent) |
+| `npm run db:seed` | Load development data; refuses to run in production |
+| `npm run db:up` / `db:down` / `db:reset` | Local PostgreSQL lifecycle |
 
 ## Configuration
 
@@ -238,8 +239,8 @@ Migrations are generated, reviewed and committed:
 
 ```bash
 # after changing src/db/schema
-pnpm db:generate     # writes drizzle/NNNN_*.sql + meta snapshot
-pnpm db:migrate      # applies pending migrations; safe to run repeatedly
+npm run db:generate     # writes drizzle/NNNN_*.sql + meta snapshot
+npm run db:migrate      # applies pending migrations; safe to run repeatedly
 ```
 
 `src/db/migrate.ts` is the runtime runner; it uses Drizzle's
@@ -247,7 +248,7 @@ pnpm db:migrate      # applies pending migrations; safe to run repeatedly
 
 ### Development seed
 
-`pnpm db:seed` inserts two workspaces (`acme`, `globex`) with:
+`npm run db:seed` inserts two workspaces (`acme`, `globex`) with:
 
 - fixed UUIDs, so demos and tests are reproducible;
 - development API keys (printed once, stored only as HMAC digests);
@@ -267,9 +268,9 @@ src/
   db/client.ts              PostgreSQL pool + Drizzle client
   db/schema/index.ts        all eight tables, constraints and indexes
   db/repositories/          SQL persistence (provider events)
-  db/migrate.ts             migration runner (pnpm db:migrate)
+  db/migrate.ts             migration runner (npm run db:migrate)
   db/seed.ts                idempotent development seed data
-  db/seed-cli.ts            seed command wrapper (pnpm db:seed)
+  db/seed-cli.ts            seed command wrapper (npm run db:seed)
   http/app.ts               app wiring, error envelope, 404
   http/middleware/          request id + child logger
   http/routes/health.ts     /health, /ready
@@ -364,9 +365,61 @@ docker/initdb/              creates the isolated test database
 | 0 | Foundation: config, logging, health, Docker, tests | ✅ |
 | 1 | Schema, migrations, seed data | ✅ |
 | 2 | Signed inbound provider webhooks: raw-body HMAC, idempotent persistence, retry-safe failed rows | ✅ |
-| 3 | Call upsert and background event processing (claim fencing, no duplicate effects) | ⏳ |
-| 4 | Usage ledger with auditable late-event corrections, delivery outbox | ⏳ |
-| 5 | Signed delivery, retries, exponential backoff | ⏳ |
-| 6 | Dead-letter queue and audited replay with an atomic claim (no duplicate concurrent attempts) | ⏳ |
-| 7 | Strong isolation: RLS enforced for a non-superuser database role | ⏳ |
-| 8 | Docs, demo script, full failure-path test suite | ⏳ |
+| 3 | Call upsert and background event processing (claim fencing, no duplicate effects) | ✅ |
+| 4 | Usage ledger with auditable late-event corrections, delivery outbox | ✅ |
+| 5 | Signed delivery, retries, exponential backoff | ✅ |
+| 6 | Dead-letter queue and audited replay with an atomic claim (no duplicate concurrent attempts) | ✅ |
+| 7 | Strong isolation: RLS enforced for a non-superuser database role | ✅ |
+| 8 | Docs, demo script, full failure-path test suite | 🚧 |
+
+## Phase 7 design decisions: row-level security
+
+Tenant isolation is enforced by PostgreSQL, not only by `WHERE workspace_id`
+clauses in application code (migration `0004_row_level_security.sql`).
+
+- **Role.** `rana_app` is `NOLOGIN`, non-superuser, `NOBYPASSRLS`, with
+  least-privilege grants (no `DELETE`; `api_keys` and `workspaces` read-only;
+  `usage_corrections` insert-only).
+- **Policies.** Every tenant table has a `tenant_isolation` policy comparing
+  `workspace_id` to `current_workspace_id()`, i.e. the transaction/session
+  setting `app.workspace_id`. When it is unset the policies match nothing and
+  writes are rejected (fail closed). `WITH CHECK` blocks inserting or moving
+  rows into another tenant.
+- **Request scoping.** After API-key authentication
+  (`src/middlewares/middleware/api-key-auth.ts`) the rest of the request runs
+  through `createScopedSql(...).inWorkspace(id, fn)` (`src/db/workspace-scope.ts`):
+  one dedicated connection switched to `rana_app` with `app.workspace_id` set,
+  reset (or the connection terminated) before it returns to the pool.
+- **System paths stay unscoped.** Pre-auth API-key lookup, signed provider
+  ingestion, the background worker and schedulers run as the connection role,
+  which owns the tables and is not subject to the policies. They derive the
+  workspace from a verified credential, never from request input.
+- **Deployment.** The login role must be able to assume `rana_app`
+  (`GRANT rana_app TO <login role>`); the migration does this for the role that
+  runs it. Creating the role requires `CREATEROLE`; if infra pre-creates it, the
+  migration skips creation.
+- **Tests.** `tests/integration/rls.test.ts` covers cross-tenant reads, writes,
+  forged inserts, fail-closed behaviour, transactions, pool-leak safety and the
+  auth middleware; the existing HTTP integration suites run through the scoped
+  client.
+
+## Dashboard (React + Vite + Tailwind, free/local)
+
+```bash
+npm run db:up && npm run db:migrate && npm run db:seed
+npm run dev                    # API on :3000
+cd dashboard && npm install && npm run dev   # UI on :5173 (proxies /api → :3000)
+```
+
+Pages: Overview (success rate, status chart, activity), Live Demo, Events
+(search + filters + payload), Calls, Deliveries, Retries, Dead Letter Queue,
+Usage, Providers & Webhooks, Workspace. All data comes from the API; nothing is
+hardcoded.
+
+Dashboard API (all workspace-scoped by API key): `GET /v1/dashboard/stats`,
+`/v1/events` (`status`, `q`, `event_type`, pagination), `/v1/events/:id`,
+`/v1/calls`, `/v1/usage`, `/v1/workspace`, `/v1/provider-accounts`,
+`/v1/dlq`, `/v1/customer-webhooks/{endpoints,deliveries}`. `/v1/workspace` and
+`/v1/provider-accounts` never return key hashes or signing secrets.
+
+See [DEMO.md](DEMO.md) for the step-by-step interview walkthrough.
