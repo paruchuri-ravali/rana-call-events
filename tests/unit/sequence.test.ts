@@ -6,11 +6,13 @@ import {
   sequenceFromDate,
   sequenceToJson,
   SequenceError,
-} from "../../src/lib/sequence.js";
+} from "../../src/helpers/sequence.js";
 
 describe("parseProviderSequence", () => {
   it("accepts bigints unchanged", () => {
-    expect(parseProviderSequence(9_007_199_254_740_993n)).toBe(9_007_199_254_740_993n);
+    expect(parseProviderSequence(9_007_199_254_740_993n)).toBe(
+      9_007_199_254_740_993n,
+    );
     expect(parseProviderSequence(0n)).toBe(0n);
   });
 
@@ -22,13 +24,17 @@ describe("parseProviderSequence", () => {
   });
 
   it("rejects numbers that cannot be represented exactly", () => {
-    expect(() => parseProviderSequence(Number.MAX_SAFE_INTEGER + 1)).toThrow(SequenceError);
+    expect(() => parseProviderSequence(Number.MAX_SAFE_INTEGER + 1)).toThrow(
+      SequenceError,
+    );
     expect(() => parseProviderSequence(1.5)).toThrow(SequenceError);
     expect(() => parseProviderSequence(Number.NaN)).toThrow(SequenceError);
   });
 
   it("accepts decimal strings, including values beyond 2^53", () => {
-    expect(parseProviderSequence("9007199254740993")).toBe(9_007_199_254_740_993n);
+    expect(parseProviderSequence("9007199254740993")).toBe(
+      9_007_199_254_740_993n,
+    );
     expect(parseProviderSequence("0")).toBe(0n);
   });
 

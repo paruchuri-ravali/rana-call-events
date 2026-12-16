@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import type { Config } from "../../config.js";
-import { toLogError } from "../../lib/errors.js";
-import { withTimeout } from "../../lib/timeout.js";
-import type { AppEnv } from "../types.js";
+import { toLogError } from "../../helpers/errors.js";
+import { withTimeout } from "../../helpers/timeout.js";
+import type { AppEnv } from "../../types.ts";
 
 export interface HealthDependencies {
   config: Config;
@@ -48,7 +48,10 @@ export function healthRoutes(deps: HealthDependencies): Hono<AppEnv> {
     } catch (error) {
       // Log the cause, but never return it: driver errors can include
       // connection details. The response only says which check failed.
-      c.get("logger").warn({ err: toLogError(error) }, "readiness_check_failed");
+      c.get("logger").warn(
+        { err: toLogError(error) },
+        "readiness_check_failed",
+      );
 
       return c.json(
         {

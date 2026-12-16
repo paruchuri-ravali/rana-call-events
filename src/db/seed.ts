@@ -4,7 +4,7 @@ import {
   encryptSecret,
   hashApiKey,
   secretLast4,
-} from "../lib/crypto.js";
+} from "../helpers/crypto.js";
 
 /**
  * Development seed data.
@@ -69,14 +69,14 @@ export const DEV_SEED = {
     {
       id: "00000000-0000-4000-8000-000000000031",
       workspaceId: "00000000-0000-4000-8000-000000000001",
-      url: "http://localhost:4000/webhooks/acme",
+      url: "http://localhost:3000/demo/receiver/acme",
       description: "Acme local demo receiver",
       secret: "whsec_dev_endpoint_acme_0123456789abcdef",
     },
     {
       id: "00000000-0000-4000-8000-000000000032",
       workspaceId: "00000000-0000-4000-8000-000000000002",
-      url: "http://localhost:4000/webhooks/globex",
+      url: "http://localhost:3000/demo/receiver/globex",
       description: "Globex local demo receiver",
       secret: "whsec_dev_endpoint_globex_fedcba9876543210",
     },
@@ -171,7 +171,12 @@ export async function seedDemoData(
   });
 
   const [counts] = await sql<
-    { workspaces: string; api_keys: string; provider_accounts: string; webhook_endpoints: string }[]
+    {
+      workspaces: string;
+      api_keys: string;
+      provider_accounts: string;
+      webhook_endpoints: string;
+    }[]
   >`
     SELECT
       (SELECT count(*) FROM workspaces) AS workspaces,

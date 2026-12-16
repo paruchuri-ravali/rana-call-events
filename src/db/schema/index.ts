@@ -39,13 +39,23 @@ export const workspaces = pgTable(
     name: text("name").notNull(),
     slug: text("slug").notNull(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
     unique("ux_workspaces_slug").on(t.slug),
-    check("ck_workspaces_name_length", sql`char_length(${t.name}) BETWEEN 1 AND 200`),
-    check("ck_workspaces_slug_format", sql`${t.slug} ~ '^[a-z0-9][a-z0-9-]{1,62}$'`),
+    check(
+      "ck_workspaces_name_length",
+      sql`char_length(${t.name}) BETWEEN 1 AND 200`,
+    ),
+    check(
+      "ck_workspaces_slug_format",
+      sql`${t.slug} ~ '^[a-z0-9][a-z0-9-]{1,62}$'`,
+    ),
   ],
 );
 
@@ -64,13 +74,20 @@ export const apiKeys = pgTable(
     hashVersion: smallint("hash_version").notNull().default(1),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
     unique("ux_api_keys_prefix").on(t.keyPrefix),
     check("ck_api_keys_hash_hex", sql`${t.keyHash} ~ '^[0-9a-f]{64}$'`),
-    check("ck_api_keys_prefix_length", sql`char_length(${t.keyPrefix}) BETWEEN 8 AND 40`),
+    check(
+      "ck_api_keys_prefix_length",
+      sql`char_length(${t.keyPrefix}) BETWEEN 8 AND 40`,
+    ),
     index("ix_api_keys_workspace_active")
       .on(t.workspaceId)
       .where(sql`${t.revokedAt} IS NULL`),
@@ -88,21 +105,38 @@ export const providerAccounts = pgTable(
     externalAccountId: text("external_account_id").notNull(),
     /** AES-256-GCM envelope; the plaintext only exists in memory. */
     signingSecretEncrypted: text("signing_secret_encrypted").notNull(),
-    signingSecretKeyVersion: smallint("signing_secret_key_version").notNull().default(1),
+    signingSecretKeyVersion: smallint("signing_secret_key_version")
+      .notNull()
+      .default(1),
     signingSecretLast4: text("signing_secret_last4").notNull(),
     /** Previous secret kept only for a rotation grace window. */
     previousSigningSecretEncrypted: text("previous_signing_secret_encrypted"),
-    previousSecretExpiresAt: timestamp("previous_secret_expires_at", { withTimezone: true }),
+    previousSecretExpiresAt: timestamp("previous_secret_expires_at", {
+      withTimezone: true,
+    }),
     enabled: boolean("enabled").notNull().default(true),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
-    unique("ux_provider_accounts_provider_external").on(t.provider, t.externalAccountId),
+    unique("ux_provider_accounts_provider_external").on(
+      t.provider,
+      t.externalAccountId,
+    ),
     // Composite-FK target: lets children prove the workspace matches.
     unique("ux_provider_accounts_workspace_id").on(t.workspaceId, t.id),
-    check("ck_provider_accounts_provider_format", sql`${t.provider} ~ '^[a-z][a-z0-9_]{1,31}$'`),
-    check("ck_provider_accounts_secret_last4", sql`char_length(${t.signingSecretLast4}) = 4`),
+    check(
+      "ck_provider_accounts_provider_format",
+      sql`${t.provider} ~ '^[a-z][a-z0-9_]{1,31}$'`,
+    ),
+    check(
+      "ck_provider_accounts_secret_last4",
+      sql`char_length(${t.signingSecretLast4}) = 4`,
+    ),
     // AES-256-GCM envelope, never a plaintext provider secret.
     check(
       "ck_provider_accounts_secret_envelope",
@@ -128,18 +162,29 @@ export const providerEvents = pgTable(
     /** Ordering hint, kept as bigint end-to-end. */
     providerSequence: bigint("provider_sequence", { mode: "bigint" }),
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
-    signatureTimestamp: timestamp("signature_timestamp", { withTimezone: true }).notNull(),
+    signatureTimestamp: timestamp("signature_timestamp", {
+      withTimezone: true,
+    }).notNull(),
     status: text("status").notNull().default("received"),
     attemptCount: integer("attempt_count").notNull().default(0),
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    failureCount: integer("failure_count").notNull().default(0),
+    nextRetryAt: timestamp("next_retry_at", { withTimezone: true }),
     /** Sanitized: no payload, no phone numbers, no secrets. */
     lastError: text("last_error"),
     processedAt: timestamp("processed_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
-    unique("ux_provider_events_account_event").on(t.providerAccountId, t.providerEventId),
+    unique("ux_provider_events_account_event").on(
+      t.providerAccountId,
+      t.providerEventId,
+    ),
     // Needed by usage_corrections.source_event_id and calls.last_event_id.
     unique("ux_provider_events_workspace_id").on(t.workspaceId, t.id),
     foreignKey({
@@ -165,7 +210,10 @@ export const providerEvents = pgTable(
       "ck_provider_events_locked_until",
       sql`${t.status} <> 'processing' OR ${t.lockedUntil} IS NOT NULL`,
     ),
-    index("ix_provider_events_workspace_created").on(t.workspaceId, t.createdAt.desc()),
+    index("ix_provider_events_workspace_created").on(
+      t.workspaceId,
+      t.createdAt.desc(),
+    ),
     index("ix_provider_events_pending")
       .on(t.status, t.lockedUntil)
       .where(sql`${t.status} <> 'processed'`),
@@ -191,8 +239,12 @@ export const calls = pgTable(
       .default(sql`0`),
     revision: integer("revision").notNull().default(1),
     lastEventId: uuid("last_event_id"),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
     unique("ux_calls_account_call").on(t.providerAccountId, t.providerCallId),
@@ -212,16 +264,29 @@ export const calls = pgTable(
       sql`${t.status} IN ('in_progress','completed','failed','no_answer','busy','canceled')`,
     ),
     check("ck_calls_direction", sql`${t.direction} IN ('inbound','outbound')`),
-    check("ck_calls_duration_non_negative", sql`${t.durationSeconds} IS NULL OR ${t.durationSeconds} >= 0`),
+    check(
+      "ck_calls_duration_non_negative",
+      sql`${t.durationSeconds} IS NULL OR ${t.durationSeconds} >= 0`,
+    ),
     check("ck_calls_sequence_non_negative", sql`${t.providerSequence} >= 0`),
     check("ck_calls_revision_positive", sql`${t.revision} >= 1`),
     check(
       "ck_calls_time_order",
       sql`${t.startedAt} IS NULL OR ${t.endedAt} IS NULL OR ${t.endedAt} >= ${t.startedAt}`,
     ),
-    check("ck_calls_from_number_length", sql`char_length(${t.fromNumber}) BETWEEN 1 AND 32`),
-    check("ck_calls_to_number_length", sql`char_length(${t.toNumber}) BETWEEN 1 AND 32`),
-    index("ix_calls_workspace_ended").on(t.workspaceId, t.endedAt.desc(), t.id.desc()),
+    check(
+      "ck_calls_from_number_length",
+      sql`char_length(${t.fromNumber}) BETWEEN 1 AND 32`,
+    ),
+    check(
+      "ck_calls_to_number_length",
+      sql`char_length(${t.toNumber}) BETWEEN 1 AND 32`,
+    ),
+    index("ix_calls_workspace_ended").on(
+      t.workspaceId,
+      t.endedAt.desc(),
+      t.id.desc(),
+    ),
     index("ix_calls_workspace_status").on(t.workspaceId, t.status),
   ],
 );
@@ -240,21 +305,116 @@ export const webhookEndpoints = pgTable(
     description: text("description"),
     enabled: boolean("enabled").notNull().default(true),
     rotatedAt: timestamp("rotated_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
+    // Composite-FK target: lets deliveries prove the workspace matches.
+    unique("ux_webhook_endpoints_workspace_id").on(t.workspaceId, t.id),
     uniqueIndex("ux_webhook_endpoints_one_active")
       .on(t.workspaceId)
       .where(sql`${t.enabled}`),
-    check("ck_webhook_endpoints_url", sql`${t.url} ~ '^https?://' AND char_length(${t.url}) <= 2048`),
-    check("ck_webhook_endpoints_secret_last4", sql`char_length(${t.secretLast4}) = 4`),
+    check(
+      "ck_webhook_endpoints_url",
+      sql`${t.url} ~ '^https?://' AND char_length(${t.url}) <= 2048`,
+    ),
+    check(
+      "ck_webhook_endpoints_secret_last4",
+      sql`char_length(${t.secretLast4}) = 4`,
+    ),
     // AES-256-GCM envelope, never a plaintext endpoint secret.
     check(
       "ck_webhook_endpoints_secret_envelope",
       sql`${t.secretEncrypted} ~ '^v[0-9]+\\.'`,
     ),
-    index("ix_webhook_endpoints_workspace_created").on(t.workspaceId, t.createdAt.desc()),
+    index("ix_webhook_endpoints_workspace_created").on(
+      t.workspaceId,
+      t.createdAt.desc(),
+    ),
+  ],
+);
+
+export const webhookDeliveries = pgTable(
+  "webhook_deliveries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    endpointId: uuid("endpoint_id").notNull(),
+    callId: uuid("call_id"),
+    /** Provider event that triggered this delivery (null for manual sends). */
+    sourceEventId: uuid("source_event_id"),
+    eventType: text("event_type").notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    status: text("status").notNull(),
+    attemptNumber: integer("attempt_number").notNull(),
+    responseStatus: integer("response_status"),
+    /** Sanitized: HTTP status or transport error message, never secrets/payload. */
+    error: text("error"),
+    /** Hex HMAC-SHA256 signature sent in the delivery header. */
+    signature: text("signature"),
+    /** When this failed attempt becomes eligible for automatic retry. */
+    nextRetryAt: timestamp("next_retry_at", { withTimezone: true }),
+    /** Lease while a retry worker is delivering this attempt. */
+    retryClaimedUntil: timestamp("retry_claimed_until", { withTimezone: true }),
+    attemptedAt: timestamp("attempted_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    unique("ux_webhook_deliveries_endpoint_event_attempt").on(
+      t.endpointId,
+      t.sourceEventId,
+      t.attemptNumber,
+    ),
+    foreignKey({
+      name: "fk_webhook_deliveries_endpoint_workspace",
+      columns: [t.workspaceId, t.endpointId],
+      foreignColumns: [webhookEndpoints.workspaceId, webhookEndpoints.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "fk_webhook_deliveries_call_workspace",
+      columns: [t.workspaceId, t.callId],
+      foreignColumns: [calls.workspaceId, calls.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "fk_webhook_deliveries_event_workspace",
+      columns: [t.workspaceId, t.sourceEventId],
+      foreignColumns: [providerEvents.workspaceId, providerEvents.id],
+    }).onDelete("restrict"),
+    check(
+      "ck_webhook_deliveries_status",
+      sql`${t.status} IN ('delivered','failed','dead_letter')`,
+    ),
+    check("ck_webhook_deliveries_attempt_number", sql`${t.attemptNumber} >= 1`),
+    check(
+      "ck_webhook_deliveries_response_status",
+      sql`${t.responseStatus} IS NULL OR (${t.responseStatus} >= 100 AND ${t.responseStatus} <= 599)`,
+    ),
+    check(
+      "ck_webhook_deliveries_event_type_length",
+      sql`char_length(${t.eventType}) BETWEEN 1 AND 64`,
+    ),
+    index("ix_webhook_deliveries_workspace_created").on(
+      t.workspaceId,
+      t.createdAt.desc(),
+    ),
+    index("ix_webhook_deliveries_endpoint_created").on(
+      t.endpointId,
+      t.createdAt.desc(),
+    ),
+    index("ix_webhook_deliveries_due_retry")
+      .on(t.nextRetryAt)
+      .where(sql`${t.status} = 'failed' AND ${t.nextRetryAt} IS NOT NULL`),
   ],
 );
 
@@ -273,8 +433,12 @@ export const usageRecords = pgTable(
       .notNull()
       .default(sql`0`),
     correctionCount: integer("correction_count").notNull().default(0),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
     unique("ux_usage_records_call").on(t.callId),
@@ -284,12 +448,24 @@ export const usageRecords = pgTable(
       columns: [t.workspaceId, t.callId],
       foreignColumns: [calls.workspaceId, calls.id],
     }).onDelete("restrict"),
-    check("ck_usage_records_base_non_negative", sql`${t.baseDurationSeconds} >= 0`),
-    check("ck_usage_records_duration_non_negative", sql`${t.durationSeconds} >= 0`),
+    check(
+      "ck_usage_records_base_non_negative",
+      sql`${t.baseDurationSeconds} >= 0`,
+    ),
+    check(
+      "ck_usage_records_duration_non_negative",
+      sql`${t.durationSeconds} >= 0`,
+    ),
     check("ck_usage_records_units_non_negative", sql`${t.billableUnits} >= 0`),
-    check("ck_usage_records_sequence_non_negative", sql`${t.lastSourceSequence} >= 0`),
+    check(
+      "ck_usage_records_sequence_non_negative",
+      sql`${t.lastSourceSequence} >= 0`,
+    ),
     check("ck_usage_records_correction_count", sql`${t.correctionCount} >= 0`),
-    check("ck_usage_records_period_start", sql`${t.period} = date_trunc('month', ${t.period})::date`),
+    check(
+      "ck_usage_records_period_start",
+      sql`${t.period} = date_trunc('month', ${t.period})::date`,
+    ),
     index("ix_usage_records_workspace_period").on(t.workspaceId, t.period),
   ],
 );
@@ -304,17 +480,26 @@ export const usageCorrections = pgTable(
     sourceEventId: uuid("source_event_id").notNull(),
     oldDurationSeconds: integer("old_duration_seconds").notNull(),
     newDurationSeconds: integer("new_duration_seconds").notNull(),
-    deltaSeconds: integer("delta_seconds")
-      .generatedAlwaysAs(sql`"new_duration_seconds" - "old_duration_seconds"`),
+    deltaSeconds: integer("delta_seconds").generatedAlwaysAs(
+      sql`"new_duration_seconds" - "old_duration_seconds"`,
+    ),
     sourceSequence: bigint("source_sequence", { mode: "bigint" }).notNull(),
     reason: text("reason").notNull(),
     actor: text("actor"),
     note: text("note"),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
-    unique("ux_usage_corrections_record_event").on(t.usageRecordId, t.sourceEventId),
-    unique("ux_usage_corrections_record_sequence").on(t.usageRecordId, t.sourceSequence),
+    unique("ux_usage_corrections_record_event").on(
+      t.usageRecordId,
+      t.sourceEventId,
+    ),
+    unique("ux_usage_corrections_record_sequence").on(
+      t.usageRecordId,
+      t.sourceSequence,
+    ),
     foreignKey({
       name: "fk_usage_corrections_record_workspace",
       columns: [t.workspaceId, t.usageRecordId],
@@ -330,15 +515,30 @@ export const usageCorrections = pgTable(
       columns: [t.workspaceId, t.sourceEventId],
       foreignColumns: [providerEvents.workspaceId, providerEvents.id],
     }).onDelete("restrict"),
-    check("ck_usage_corrections_old_non_negative", sql`${t.oldDurationSeconds} >= 0`),
-    check("ck_usage_corrections_new_non_negative", sql`${t.newDurationSeconds} >= 0`),
-    check("ck_usage_corrections_changed", sql`${t.newDurationSeconds} <> ${t.oldDurationSeconds}`),
-    check("ck_usage_corrections_sequence_non_negative", sql`${t.sourceSequence} >= 0`),
+    check(
+      "ck_usage_corrections_old_non_negative",
+      sql`${t.oldDurationSeconds} >= 0`,
+    ),
+    check(
+      "ck_usage_corrections_new_non_negative",
+      sql`${t.newDurationSeconds} >= 0`,
+    ),
+    check(
+      "ck_usage_corrections_changed",
+      sql`${t.newDurationSeconds} <> ${t.oldDurationSeconds}`,
+    ),
+    check(
+      "ck_usage_corrections_sequence_non_negative",
+      sql`${t.sourceSequence} >= 0`,
+    ),
     check(
       "ck_usage_corrections_reason",
       sql`${t.reason} IN ('late_terminal_event','provider_correction','manual_adjustment')`,
     ),
-    index("ix_usage_corrections_workspace_created").on(t.workspaceId, t.createdAt.desc()),
+    index("ix_usage_corrections_workspace_created").on(
+      t.workspaceId,
+      t.createdAt.desc(),
+    ),
     index("ix_usage_corrections_call").on(t.callId),
   ],
 );
@@ -350,6 +550,7 @@ export const schema = {
   providerEvents,
   calls,
   webhookEndpoints,
+  webhookDeliveries,
   usageRecords,
   usageCorrections,
 };

@@ -1,4 +1,10 @@
-import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
 
 /**
  * Cryptographic helpers for two different problems:
@@ -51,7 +57,9 @@ export function decodeEncryptionKey(base64Key: string): Buffer {
   const key = Buffer.from(base64Key, "base64");
 
   if (key.length !== 32) {
-    throw new Error("SECRET_ENCRYPTION_KEY must be a base64-encoded 32-byte key");
+    throw new Error(
+      "SECRET_ENCRYPTION_KEY must be a base64-encoded 32-byte key",
+    );
   }
 
   return key;
@@ -64,7 +72,10 @@ export function decodeEncryptionKey(base64Key: string): Buffer {
 export function encryptSecret(plaintext: string, key: Buffer): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
-  const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  const ciphertext = Buffer.concat([
+    cipher.update(plaintext, "utf8"),
+    cipher.final(),
+  ]);
   const authTag = cipher.getAuthTag();
 
   return [
@@ -81,10 +92,16 @@ export function decryptSecret(envelope: string, key: Buffer): string {
   if (parts.length !== 4) throw new Error("Invalid secret envelope");
 
   const [version, ivPart, tagPart, ciphertextPart] = parts;
-  if (version !== ENVELOPE_PREFIX) throw new Error("Unsupported secret envelope version");
-  if (!ivPart || !tagPart || !ciphertextPart) throw new Error("Invalid secret envelope");
+  if (version !== ENVELOPE_PREFIX)
+    throw new Error("Unsupported secret envelope version");
+  if (!ivPart || !tagPart || !ciphertextPart)
+    throw new Error("Invalid secret envelope");
 
-  const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(ivPart, "base64url"));
+  const decipher = createDecipheriv(
+    "aes-256-gcm",
+    key,
+    Buffer.from(ivPart, "base64url"),
+  );
   decipher.setAuthTag(Buffer.from(tagPart, "base64url"));
 
   return Buffer.concat([

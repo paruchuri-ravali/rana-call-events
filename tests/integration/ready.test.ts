@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { loadConfig } from "../../src/config.js";
 import { createDbClient, pingDatabase } from "../../src/db/client.js";
+import { createPostgresWebhookRepository } from "../../src/db/repositories/provider-events.js";
 import { createApp } from "../../src/http/app.js";
-import { createLogger } from "../../src/lib/logger.js";
+import { createLogger } from "../../src/helpers/logger.js";
 
 /**
  * These tests talk to the real PostgreSQL from docker-compose: readiness is
@@ -34,7 +35,9 @@ afterAll(async () => {
 
 describe("PostgreSQL connectivity", () => {
   it("connects to the dedicated test database", async () => {
-    const [row] = await db.sql<{ database: string }[]>`select current_database() as database`;
+    const [row] = await db.sql<
+      { database: string }[]
+    >`select current_database() as database`;
     expect(row?.database).toBe("rana_call_events_test");
   });
 
@@ -52,6 +55,8 @@ describe("PostgreSQL connectivity", () => {
       }),
       logger,
       checkDatabase: () => pingDatabase(db.sql),
+      sql: db.sql,
+      repository: createPostgresWebhookRepository(db.sql),
     });
 
     const response = await app.request("/ready");

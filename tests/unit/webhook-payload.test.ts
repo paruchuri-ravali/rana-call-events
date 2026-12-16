@@ -3,7 +3,7 @@ import {
   parseProviderEventPayload,
   PayloadValidationError,
   UnsupportedEventTypeError,
-} from "../../src/webhooks/payload.js";
+} from "../../src/handlers/payload.js";
 import { buildCompletedEvent } from "../helpers/webhook.js";
 
 describe("parseProviderEventPayload", () => {
@@ -77,7 +77,9 @@ describe("parseProviderEventPayload", () => {
     const payload = buildCompletedEvent();
     delete payload.call;
 
-    expect(() => parseProviderEventPayload(payload)).toThrow(PayloadValidationError);
+    expect(() => parseProviderEventPayload(payload)).toThrow(
+      PayloadValidationError,
+    );
   });
 
   it.each([
@@ -85,9 +87,9 @@ describe("parseProviderEventPayload", () => {
     ["missing offset", { occurredAt: "2026-12-14T10:00:00" }],
     ["lowercase z", { occurredAt: "2026-12-14T10:00:00z" }],
   ])("rejects a bad occurred_at: %s", (_label, options) => {
-    expect(() => parseProviderEventPayload(buildCompletedEvent(options))).toThrow(
-      PayloadValidationError,
-    );
+    expect(() =>
+      parseProviderEventPayload(buildCompletedEvent(options)),
+    ).toThrow(PayloadValidationError);
   });
 
   it.each([
@@ -126,9 +128,7 @@ describe("parseProviderEventPayload", () => {
 
   it("raises a distinct error for an unsupported event type", () => {
     expect(() =>
-      parseProviderEventPayload(
-        buildCompletedEvent({ type: "call.ringing" }),
-      ),
+      parseProviderEventPayload(buildCompletedEvent({ type: "call.ringing" })),
     ).toThrow(UnsupportedEventTypeError);
   });
 });

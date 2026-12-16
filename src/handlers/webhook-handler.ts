@@ -1,12 +1,12 @@
-import type { Logger } from "pino";
+import type { Logger } from "../helpers/logger.js";
 import type {
   ProviderAccountRecord,
   RecordEventResult,
   WebhookRepository,
 } from "../db/repositories/provider-events.js";
 import { ProviderEventRetryInvariantError } from "../db/repositories/provider-events.js";
-import { decryptSecret } from "../lib/crypto.js";
-import { AppError, Errors, toLogError } from "../lib/errors.js";
+import { decryptSecret } from "../helpers/crypto.js";
+import { AppError, Errors, toLogError } from "../helpers/errors.js";
 import {
   parseProviderEventPayload,
   PayloadValidationError,
@@ -46,7 +46,9 @@ export interface WebhookServiceOptions {
   now?: () => Date;
 }
 
-export function createWebhookService(options: WebhookServiceOptions): WebhookService {
+export function createWebhookService(
+  options: WebhookServiceOptions,
+): WebhookService {
   const now = options.now ?? (() => new Date());
 
   return {
@@ -57,7 +59,10 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
         throw Errors.notFound("Provider account not found");
       }
 
-      const currentSecret = decryptAccountSecret(account.signingSecretEncrypted, input.logger);
+      const currentSecret = decryptAccountSecret(
+        account.signingSecretEncrypted,
+        input.logger,
+      );
       const nowDate = now();
 
       // Try the current secret first. The previous secret is only decrypted
@@ -72,7 +77,11 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
       });
 
       if (!verification.ok && verification.reason === "mismatch") {
-        const previousSecret = loadPreviousSecret(account, nowDate, input.logger);
+        const previousSecret = loadPreviousSecret(
+          account,
+          nowDate,
+          input.logger,
+        );
         if (previousSecret) {
           verification = verifySignature({
             header: input.signatureHeader,
@@ -114,7 +123,12 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
         throw error;
       }
 
-      const result = await persistEvent(account, input, event, signatureTimestamp);
+      const result = await persistEvent(
+        account,
+        input,
+        event,
+        signatureTimestamp,
+      );
 
       input.logger.info(
         {
@@ -134,7 +148,9 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
     },
   };
 
-  async function findAccount(input: IngestWebhookInput): Promise<ProviderAccountRecord | null> {
+  async function findAccount(
+    input: IngestWebhookInput,
+  ): Promise<ProviderAccountRecord | null> {
     try {
       return await options.repository.findProviderAccount(
         input.provider,
@@ -173,7 +189,10 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
       // A stored secret that cannot be decrypted is our fault, not the
       // caller's. Return 500 instead of 401 so a provider does not retry
       // forever against a broken deployment.
-      logger.error({ err: toLogError(error) }, "provider_webhook_secret_decrypt_failed");
+      logger.error(
+        { err: toLogError(error) },
+        "provider_webhook_secret_decrypt_failed",
+      );
       throw Errors.internal(error);
     }
   }
@@ -183,7 +202,10 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
     nowDate: Date,
     logger: Logger,
   ): string | null {
-    if (!account.previousSigningSecretEncrypted || !account.previousSecretExpiresAt) {
+    if (
+      !account.previousSigningSecretEncrypted ||
+      !account.previousSecretExpiresAt
+    ) {
       return null;
     }
 
@@ -192,7 +214,10 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
     }
 
     try {
-      return decryptSecret(account.previousSigningSecretEncrypted, options.encryptionKey);
+      return decryptSecret(
+        account.previousSigningSecretEncrypted,
+        options.encryptionKey,
+      );
     } catch (error) {
       logger.error(
         { err: toLogError(error) },
@@ -242,7 +267,10 @@ function databaseFailure(error: unknown, logger: Logger): AppError {
   }
 
   if (isTransientDatabaseError(error)) {
-    logger.warn({ err: toLogError(error) }, "provider_webhook_database_unavailable");
+    logger.warn(
+      { err: toLogError(error) },
+      "provider_webhook_database_unavailable",
+    );
     return Errors.serviceUnavailable();
   }
 

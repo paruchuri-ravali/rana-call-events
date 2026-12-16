@@ -388,7 +388,9 @@ describe("constraint coverage", () => {
     // `calls(workspace_id, provider_account_id)` may only reference
     // `provider_accounts` if the target pair is unique; otherwise PostgreSQL
     // cannot enforce it and workspace isolation would silently degrade.
-    const missing = await sql<{ constraint: string; child: string; parent: string }[]>`
+    const missing = await sql<
+      { constraint: string; child: string; parent: string }[]
+    >`
       SELECT
         c.conname AS constraint,
         c.conrelid::regclass::text AS child,
@@ -594,7 +596,10 @@ describe("webhook endpoints", () => {
 
 describe("updated_at trigger", () => {
   it("advances updated_at on update, including raw SQL", async () => {
-    const readTimes = async (): Promise<{ created: number; updated: number }> => {
+    const readTimes = async (): Promise<{
+      created: number;
+      updated: number;
+    }> => {
       const [row] = await sql<{ created: number; updated: number }[]>`
         SELECT
           extract(epoch FROM created_at)::float8 AS created,
@@ -758,7 +763,11 @@ async function currentUsage(): Promise<{
   corrections: number;
 }> {
   const [row] = await sql<
-    { duration_seconds: number; last_source_sequence: string; correction_count: number }[]
+    {
+      duration_seconds: number;
+      last_source_sequence: string;
+      correction_count: number;
+    }[]
   >`
     SELECT duration_seconds, last_source_sequence, correction_count
     FROM usage_records WHERE id = ${USAGE.a}

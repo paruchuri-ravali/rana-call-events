@@ -3,7 +3,7 @@ import {
   computeSignature,
   parseSignatureHeader,
   verifySignature,
-} from "../../src/webhooks/signature.js";
+} from "../../src/handlers/signature.js";
 
 const SECRET = "whsec_test_secret_0123456789abcdef";
 const PREVIOUS_SECRET = "whsec_test_previous_fedcba9876543210";
@@ -17,7 +17,9 @@ function header(timestamp: number, signature: string): string {
   return `t=${timestamp},v1=${signature}`;
 }
 
-function verify(overrides: Partial<Parameters<typeof verifySignature>[0]> = {}) {
+function verify(
+  overrides: Partial<Parameters<typeof verifySignature>[0]> = {},
+) {
   return verifySignature({
     header: header(TIMESTAMP, computeSignature(TIMESTAMP, BODY, SECRET)),
     rawBody: BODY,
@@ -37,7 +39,9 @@ describe("computeSignature", () => {
 
 describe("parseSignatureHeader", () => {
   it("parses one timestamp and any number of candidate signatures", () => {
-    const parsed = parseSignatureHeader(`t=123,v1=${"a".repeat(64)},v1=${"b".repeat(64)}`);
+    const parsed = parseSignatureHeader(
+      `t=123,v1=${"a".repeat(64)},v1=${"b".repeat(64)}`,
+    );
 
     expect(parsed).toEqual({
       timestamp: 123,
@@ -68,11 +72,19 @@ describe("parseSignatureHeader", () => {
 
 describe("verifySignature", () => {
   it("accepts a signature made with the current secret", () => {
-    expect(verify()).toEqual({ ok: true, matched: "current", timestamp: TIMESTAMP });
+    expect(verify()).toEqual({
+      ok: true,
+      matched: "current",
+      timestamp: TIMESTAMP,
+    });
   });
 
   it("accepts a signature made with the previous secret inside the grace window", () => {
-    const previousSignature = computeSignature(TIMESTAMP, BODY, PREVIOUS_SECRET);
+    const previousSignature = computeSignature(
+      TIMESTAMP,
+      BODY,
+      PREVIOUS_SECRET,
+    );
 
     expect(
       verify({
@@ -84,7 +96,11 @@ describe("verifySignature", () => {
   });
 
   it("rejects the previous secret after it expires", () => {
-    const previousSignature = computeSignature(TIMESTAMP, BODY, PREVIOUS_SECRET);
+    const previousSignature = computeSignature(
+      TIMESTAMP,
+      BODY,
+      PREVIOUS_SECRET,
+    );
 
     expect(
       verify({
@@ -99,7 +115,9 @@ describe("verifySignature", () => {
     const wrong = "0".repeat(64);
     const right = computeSignature(TIMESTAMP, BODY, SECRET);
 
-    expect(verify({ header: `t=${TIMESTAMP},v1=${wrong},v1=${right}` })).toMatchObject({
+    expect(
+      verify({ header: `t=${TIMESTAMP},v1=${wrong},v1=${right}` }),
+    ).toMatchObject({
       ok: true,
       matched: "current",
     });
@@ -108,24 +126,60 @@ describe("verifySignature", () => {
   it("rejects a body modified after signing", () => {
     const modified = Buffer.from(`${BODY.toString("utf8")} `, "utf8");
 
-    expect(verify({ rawBody: modified })).toEqual({ ok: false, reason: "mismatch" });
+    expect(verify({ rawBody: modified })).toEqual({
+      ok: false,
+      reason: "mismatch",
+    });
   });
 
   it("rejects a signature made with the wrong secret", () => {
     expect(
-      verify({ header: header(TIMESTAMP, computeSignature(TIMESTAMP, BODY, "wrong-secret")) }),
+      verify({
+        header: header(
+          TIMESTAMP,
+          computeSignature(TIMESTAMP, BODY, "wrong-secret"),
+        ),
+      }),
     ).toEqual({ ok: false, reason: "mismatch" });
   });
 
   it("accepts timestamps at the tolerance boundary and rejects one second beyond", () => {
-    expect(verify({ header: header(TIMESTAMP + 300, computeSignature(TIMESTAMP + 300, BODY, SECRET)) })).toMatchObject({ ok: true });
-    expect(verify({ header: header(TIMESTAMP - 300, computeSignature(TIMESTAMP - 300, BODY, SECRET)) })).toMatchObject({ ok: true });
+    expect(
+      verify({
+        header: header(
+          TIMESTAMP + 300,
+          computeSignature(TIMESTAMP + 300, BODY, SECRET),
+        ),
+      }),
+    ).toMatchObject({ ok: true });
+    expect(
+      verify({
+        header: header(
+          TIMESTAMP - 300,
+          computeSignature(TIMESTAMP - 300, BODY, SECRET),
+        ),
+      }),
+    ).toMatchObject({ ok: true });
 
-    expect(verify({ header: header(TIMESTAMP + 301, computeSignature(TIMESTAMP + 301, BODY, SECRET)) })).toEqual({
+    expect(
+      verify({
+        header: header(
+          TIMESTAMP + 301,
+          computeSignature(TIMESTAMP + 301, BODY, SECRET),
+        ),
+      }),
+    ).toEqual({
       ok: false,
       reason: "stale",
     });
-    expect(verify({ header: header(TIMESTAMP - 301, computeSignature(TIMESTAMP - 301, BODY, SECRET)) })).toEqual({
+    expect(
+      verify({
+        header: header(
+          TIMESTAMP - 301,
+          computeSignature(TIMESTAMP - 301, BODY, SECRET),
+        ),
+      }),
+    ).toEqual({
       ok: false,
       reason: "stale",
     });

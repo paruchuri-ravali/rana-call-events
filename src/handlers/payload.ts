@@ -1,6 +1,9 @@
 import { z } from "zod";
-import { parseIsoDateTime } from "../lib/datetime.js";
-import { parseOptionalProviderSequence, SequenceError } from "../lib/sequence.js";
+import { parseIsoDateTime } from "../helpers/datetime.js";
+import {
+  parseOptionalProviderSequence,
+  SequenceError,
+} from "../helpers/sequence.js";
 
 /**
  * Incoming provider event validation.
@@ -103,14 +106,16 @@ export interface ValidatedEvent {
 
 export function parseProviderEventPayload(input: unknown): ValidatedEvent {
   const envelope = envelopeSchema.safeParse(input);
-  if (!envelope.success) throw new PayloadValidationError(issuePaths(envelope.error));
+  if (!envelope.success)
+    throw new PayloadValidationError(issuePaths(envelope.error));
 
   if (envelope.data.type !== "call.completed") {
     throw new UnsupportedEventTypeError(envelope.data.type);
   }
 
   const result = callCompletedSchema.safeParse(input);
-  if (!result.success) throw new PayloadValidationError(issuePaths(result.error));
+  if (!result.success)
+    throw new PayloadValidationError(issuePaths(result.error));
 
   const data = result.data;
   const call: Record<string, unknown> = {

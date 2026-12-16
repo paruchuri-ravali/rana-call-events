@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BodyTooLargeError, readBoundedBody } from "../../src/lib/body.js";
+import { BodyTooLargeError, readBoundedBody } from "../../src/helpers/body.js";
 
 describe("readBoundedBody", () => {
   it("returns an empty buffer when there is no body", async () => {
@@ -12,7 +12,7 @@ describe("readBoundedBody", () => {
   it("returns the exact bytes of a body within the limit", async () => {
     const request = new Request("http://localhost/test", {
       method: "POST",
-      body: "{\"hello\":\"world\"}",
+      body: '{"hello":"world"}',
     });
 
     const body = await readBoundedBody(request, 64);
@@ -25,7 +25,9 @@ describe("readBoundedBody", () => {
       headers: { "content-length": "100" },
     });
 
-    await expect(readBoundedBody(request, 10)).rejects.toBeInstanceOf(BodyTooLargeError);
+    await expect(readBoundedBody(request, 10)).rejects.toBeInstanceOf(
+      BodyTooLargeError,
+    );
   });
 
   it("rejects a streamed body above the limit even without content-length", async () => {
@@ -44,6 +46,8 @@ describe("readBoundedBody", () => {
       duplex: "half",
     } as RequestInit);
 
-    await expect(readBoundedBody(request, 9)).rejects.toBeInstanceOf(BodyTooLargeError);
+    await expect(readBoundedBody(request, 9)).rejects.toBeInstanceOf(
+      BodyTooLargeError,
+    );
   });
 });

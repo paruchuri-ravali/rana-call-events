@@ -1,11 +1,16 @@
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { expect } from "vitest";
-import { createDbClient, type DbClient, type DatabaseSql } from "../../src/db/client.js";
+import {
+  createDbClient,
+  type DbClient,
+  type DatabaseSql,
+} from "../../src/db/client.js";
 import {
   decodeEncryptionKey,
   encryptSecret,
+  hashApiKey,
   secretLast4,
-} from "../../src/lib/crypto.js";
+} from "../../src/helpers/crypto.js";
 
 /**
  * Integration tests run against a real PostgreSQL database (docker compose
@@ -35,6 +40,7 @@ export async function truncateAll(sql: DatabaseSql): Promise<void> {
     TRUNCATE TABLE
       usage_corrections,
       usage_records,
+      webhook_deliveries,
       calls,
       provider_events,
       webhook_endpoints,
@@ -216,6 +222,38 @@ export async function insertUsageRecord(
       ${options.baseDuration},
       ${Math.ceil(options.baseDuration / 60)},
       ${options.lastSequence}
+    )
+  `;
+}
+
+export interface InsertApiKeyOptions {
+  id: string;
+  workspaceId: string;
+  /** Full plaintext key, e.g. `rk_dev_testkey1_<secret>`. Only its hash is stored. */
+  plaintext: string;
+  pepper: string;
+  revokedAt?: Date | null;
+}
+
+export async function insertApiKey(
+  sql: DatabaseSql,
+  options: InsertApiKeyOptions,
+): Promise<void> {
+  const prefix = /^(rk_(?:live|dev)_[A-Za-z0-9]+)_/.exec(
+    options.plaintext,
+  )?.[1];
+  if (!prefix) throw new Error(`Bad test API key format: ${options.plaintext}`);
+
+  await sql`
+    INSERT INTO api_keys (id, workspace_id, name, key_prefix, key_hash, hash_version, revoked_at)
+    VALUES (
+      ${options.id},
+      ${options.workspaceId},
+      'test key',
+      ${prefix},
+      ${hashApiKey(options.plaintext, options.pepper)},
+      1,
+      ${options.revokedAt ? options.revokedAt.toISOString() : null}::timestamptz
     )
   `;
 }

@@ -1,8 +1,8 @@
 import { Hono } from "hono";
-import { BodyTooLargeError, readBoundedBody } from "../../lib/body.js";
-import { Errors } from "../../lib/errors.js";
-import type { WebhookService } from "../../webhooks/service.js";
-import type { AppEnv } from "../types.js";
+import { BodyTooLargeError, readBoundedBody } from "../../helpers/body.js";
+import { Errors } from "../../helpers/errors.js";
+import type { WebhookService } from "../../handlers/webhook-handler.js";
+import type { AppEnv } from "../../types.ts";
 
 /**
  * Incoming provider webhook edge.
@@ -30,7 +30,10 @@ export function providerWebhookRoutes(
     const externalAccountId = c.req.param("externalAccountId");
 
     // Invalid identifiers are indistinguishable from an unknown account.
-    if (!PROVIDER_PATTERN.test(provider) || !EXTERNAL_ACCOUNT_PATTERN.test(externalAccountId)) {
+    if (
+      !PROVIDER_PATTERN.test(provider) ||
+      !EXTERNAL_ACCOUNT_PATTERN.test(externalAccountId)
+    ) {
       throw Errors.notFound("Provider account not found");
     }
 
@@ -40,7 +43,10 @@ export function providerWebhookRoutes(
     }
 
     const contentEncoding = c.req.header("content-encoding");
-    if (contentEncoding && contentEncoding.trim().toLowerCase() !== "identity") {
+    if (
+      contentEncoding &&
+      contentEncoding.trim().toLowerCase() !== "identity"
+    ) {
       throw Errors.unsupportedMediaType("Content-Encoding is not supported");
     }
 

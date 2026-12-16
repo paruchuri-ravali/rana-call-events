@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import type { Hono } from "hono";
 import type { DatabaseSql } from "../../src/db/client.js";
-import type { AppEnv } from "../../src/http/types.js";
+import type { AppEnv } from "../../src/types.js";
 
 /**
  * Shared helpers for Phase 2 webhook tests.
@@ -25,7 +25,9 @@ export interface SignWebhookOptions {
 
 export function signWebhookHeader(options: SignWebhookOptions): string {
   const body =
-    typeof options.body === "string" ? Buffer.from(options.body, "utf8") : options.body;
+    typeof options.body === "string"
+      ? Buffer.from(options.body, "utf8")
+      : options.body;
 
   const hmac = createHmac("sha256", options.secret);
   hmac.update(`${options.timestamp}.`, "utf8");
@@ -78,9 +80,13 @@ export interface DeliverWebhookOptions {
   headers?: Record<string, string>;
 }
 
-export async function deliverWebhook(options: DeliverWebhookOptions): Promise<Response> {
+export async function deliverWebhook(
+  options: DeliverWebhookOptions,
+): Promise<Response> {
   const rawBody =
-    typeof options.body === "string" ? options.body : JSON.stringify(options.body);
+    typeof options.body === "string"
+      ? options.body
+      : JSON.stringify(options.body);
   const timestamp = options.timestamp ?? TEST_NOW_SECONDS;
 
   const headers: Record<string, string> = {};
@@ -123,8 +129,12 @@ export async function forceEventState(
   eventId: string,
   state: ForcedEventState,
 ): Promise<void> {
-  const lockedUntil = state.lockedUntil ? state.lockedUntil.toISOString() : null;
-  const processedAt = state.processedAt ? state.processedAt.toISOString() : null;
+  const lockedUntil = state.lockedUntil
+    ? state.lockedUntil.toISOString()
+    : null;
+  const processedAt = state.processedAt
+    ? state.processedAt.toISOString()
+    : null;
 
   await sql`
     UPDATE provider_events
@@ -155,7 +165,10 @@ export interface ProviderEventRow {
   processed_at: Date | null;
 }
 
-interface RawProviderEventRow extends Omit<ProviderEventRow, "occurred_at" | "signature_timestamp" | "locked_until" | "processed_at"> {
+interface RawProviderEventRow extends Omit<
+  ProviderEventRow,
+  "occurred_at" | "signature_timestamp" | "locked_until" | "processed_at"
+> {
   occurred_at: string | Date;
   signature_timestamp: string | Date;
   locked_until: string | Date | null;

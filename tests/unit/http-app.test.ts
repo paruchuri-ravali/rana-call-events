@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../../src/config.js";
 import { createApp } from "../../src/http/app.js";
-import { AppError } from "../../src/lib/errors.js";
-import { createLogger } from "../../src/lib/logger.js";
+import { AppError } from "../../src/helpers/errors.js";
+import { createLogger } from "../../src/helpers/logger.js";
 
 const config = loadConfig({
   NODE_ENV: "test",
@@ -18,7 +18,13 @@ const logger = createLogger({
 });
 
 function buildApp(checkDatabase: () => Promise<void> = async () => undefined) {
-  return createApp({ config, logger, checkDatabase });
+  return createApp({
+    config,
+    logger,
+    checkDatabase,
+    sql: {} as any,
+    repository: {} as any,
+  });
 }
 
 describe("health endpoints", () => {
@@ -74,6 +80,8 @@ describe("health endpoints", () => {
       }),
       logger,
       checkDatabase: () => new Promise<void>(() => undefined),
+      sql: {} as any,
+      repository: {} as any,
     });
 
     const response = await app.request("/ready");
@@ -116,14 +124,23 @@ describe("error handling", () => {
   it("maps AppError to its status and message", async () => {
     const app = buildApp();
     app.get("/__test/forbidden", () => {
-      throw new AppError({ code: "forbidden", status: 403, message: "No access" });
+      throw new AppError({
+        code: "forbidden",
+        status: 403,
+        message: "No access",
+      });
     });
 
     const response = await app.request("/__test/forbidden");
-    const body = (await response.json()) as { error: { code: string; message: string } };
+    const body = (await response.json()) as {
+      error: { code: string; message: string };
+    };
 
     expect(response.status).toBe(403);
-    expect(body.error).toMatchObject({ code: "forbidden", message: "No access" });
+    expect(body.error).toMatchObject({
+      code: "forbidden",
+      message: "No access",
+    });
   });
 
   it("hides internal error details from the client", async () => {

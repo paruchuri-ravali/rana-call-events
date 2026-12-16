@@ -23,6 +23,13 @@ try {
   throw error;
 }
 
+// Defense in depth: seedDemoData also refuses production, but fail here
+// before opening a database connection at all.
+if (config.NODE_ENV === "production") {
+  console.error("Refusing to seed development data in production");
+  process.exit(1);
+}
+
 const client = createDbClient({
   url: config.DATABASE_URL,
   max: 1,
@@ -47,7 +54,10 @@ try {
     console.log(`  ${account.externalAccountId}  ${account.id}`);
   }
 } catch (error) {
-  console.error("Seed failed:", error instanceof Error ? error.message : "unknown error");
+  console.error(
+    "Seed failed:",
+    error instanceof Error ? error.message : "unknown error",
+  );
   process.exitCode = 1;
 } finally {
   await client.close();

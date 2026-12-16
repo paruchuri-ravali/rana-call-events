@@ -19,7 +19,8 @@ export class SequenceError extends Error {
 }
 
 function assertNonNegative(value: bigint): bigint {
-  if (value < 0n) throw new SequenceError("provider sequence must be non-negative");
+  if (value < 0n)
+    throw new SequenceError("provider sequence must be non-negative");
   return value;
 }
 
@@ -39,12 +40,16 @@ export function parseProviderSequence(value: unknown): bigint {
 
   if (typeof value === "string") {
     if (!/^\d+$/.test(value)) {
-      throw new SequenceError("provider sequence string must contain only digits");
+      throw new SequenceError(
+        "provider sequence string must contain only digits",
+      );
     }
     return assertNonNegative(BigInt(value));
   }
 
-  throw new SequenceError("provider sequence must be a bigint, a safe integer or a numeric string");
+  throw new SequenceError(
+    "provider sequence must be a bigint, a safe integer or a numeric string",
+  );
 }
 
 export function parseOptionalProviderSequence(value: unknown): bigint | null {

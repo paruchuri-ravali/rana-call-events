@@ -2,9 +2,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { loadConfig } from "../../src/config.js";
 import { createPostgresWebhookRepository } from "../../src/db/repositories/provider-events.js";
 import { createApp } from "../../src/http/app.js";
-import { decodeEncryptionKey } from "../../src/lib/crypto.js";
-import { createLogger } from "../../src/lib/logger.js";
-import { createWebhookService } from "../../src/webhooks/service.js";
+import { decodeEncryptionKey } from "../../src/helpers/crypto.js";
+import { createLogger } from "../../src/helpers/logger.js";
+import { createWebhookService } from "../../src/handlers/webhook-handler.js";
 import {
   createTestClient,
   migrateTestDatabase,
@@ -51,6 +51,8 @@ const app = createApp({
   config,
   logger,
   checkDatabase: async () => undefined,
+  sql,
+  repository: createPostgresWebhookRepository(sql),
   webhooks: { service, maxBodyBytes: 262_144 },
 });
 
@@ -75,7 +77,9 @@ afterAll(async () => {
 });
 
 async function eventCount(): Promise<number> {
-  const [row] = await sql<{ count: number }[]>`SELECT count(*)::int AS count FROM provider_events`;
+  const [row] = await sql<
+    { count: number }[]
+  >`SELECT count(*)::int AS count FROM provider_events`;
   return row?.count ?? 0;
 }
 
@@ -94,7 +98,10 @@ describe("provider webhook ingestion", () => {
       secret: TEST_SIGNING_SECRET,
       externalAccountId: "acct_acme_demo",
     });
-    const json = (await response.json()) as { event_id: string; duplicate: boolean };
+    const json = (await response.json()) as {
+      event_id: string;
+      duplicate: boolean;
+    };
 
     expect(response.status).toBe(202);
     expect(json).toMatchObject({ duplicate: false });
@@ -211,9 +218,14 @@ describe("provider webhook ingestion", () => {
   });
 
   it("rejects a modified body even when the original signature is replayed", async () => {
-    const original = JSON.stringify(buildCompletedEvent({ id: "evt_modified" }));
+    const original = JSON.stringify(
+      buildCompletedEvent({ id: "evt_modified" }),
+    );
     const modified = JSON.stringify(
-      buildCompletedEvent({ id: "evt_modified", call: { duration_seconds: 999 } }),
+      buildCompletedEvent({
+        id: "evt_modified",
+        call: { duration_seconds: 999 },
+      }),
     );
     const signature = signWebhookHeader({
       secret: TEST_SIGNING_SECRET,
@@ -266,7 +278,10 @@ describe("provider webhook ingestion", () => {
   it("rejects an invalid payload", async () => {
     const response = await deliverWebhook({
       app,
-      body: buildCompletedEvent({ id: "evt_invalid", call: { duration_seconds: -1 } }),
+      body: buildCompletedEvent({
+        id: "evt_invalid",
+        call: { duration_seconds: -1 },
+      }),
       secret: TEST_SIGNING_SECRET,
       externalAccountId: "acct_acme_demo",
     });
@@ -281,7 +296,10 @@ describe("provider webhook ingestion", () => {
   it("rejects an unsupported event type", async () => {
     const response = await deliverWebhook({
       app,
-      body: buildCompletedEvent({ id: "evt_unsupported", type: "call.ringing" }),
+      body: buildCompletedEvent({
+        id: "evt_unsupported",
+        type: "call.ringing",
+      }),
       secret: TEST_SIGNING_SECRET,
       externalAccountId: "acct_acme_demo",
     });
@@ -304,6 +322,57 @@ describe("provider webhook ingestion", () => {
         async recordEvent() {
           throw new Error("unreachable");
         },
+        async claimEvent() {
+          throw new Error("unreachable");
+        },
+        async listExpiredProcessingEvents() {
+          return [];
+        },
+        async listWorkspacesWithPendingEvents() {
+          return [];
+        },
+        async reclaimEvent() {
+          throw new Error("unreachable");
+        },
+        async recordProcessingFailure() {
+          throw new Error("unreachable");
+        },
+        async scheduleRequeue() {
+          throw new Error("unreachable");
+        },
+        async getEventFailureCount() {
+          return null;
+        },
+        async getDeadLetterEvents() {
+          return [];
+        },
+        async replayDeadLetterEvent() {
+          return undefined;
+        },
+        async getDashboardStats() {
+          throw new Error("unreachable");
+        },
+        async listEvents() {
+          return { items: [], total: 0 };
+        },
+        async getEventDetail() {
+          return null;
+        },
+        async getWorkspaceOverview() {
+          return null;
+        },
+        async listProviderAccountsForDashboard() {
+          return [];
+        },
+        async listCalls() {
+          return { items: [], total: 0 };
+        },
+        async getUsageOverview() {
+          return { months: [], corrections: [] };
+        },
+        async findFirstProviderAccountByWorkspace() {
+          return null;
+        },
       },
       encryptionKey: decodeEncryptionKey(TEST_SECRET_ENCRYPTION_KEY),
       signatureToleranceSeconds: 300,
@@ -314,6 +383,8 @@ describe("provider webhook ingestion", () => {
       config,
       logger,
       checkDatabase: async () => undefined,
+      sql,
+      repository: createPostgresWebhookRepository(sql),
       webhooks: { service: failingService, maxBodyBytes: 262_144 },
     });
 

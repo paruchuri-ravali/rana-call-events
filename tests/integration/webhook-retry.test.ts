@@ -3,10 +3,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { loadConfig } from "../../src/config.js";
 import { createPostgresWebhookRepository } from "../../src/db/repositories/provider-events.js";
 import { createApp } from "../../src/http/app.js";
-import { decodeEncryptionKey } from "../../src/lib/crypto.js";
-import { createLogger } from "../../src/lib/logger.js";
-import { parseProviderEventPayload } from "../../src/webhooks/payload.js";
-import { createWebhookService } from "../../src/webhooks/service.js";
+import { decodeEncryptionKey } from "../../src/helpers/crypto.js";
+import { createLogger } from "../../src/helpers/logger.js";
+import { parseProviderEventPayload } from "../../src/handlers/payload.js";
+import { createWebhookService } from "../../src/handlers/webhook-handler.js";
 import {
   createTestClient,
   migrateTestDatabase,
@@ -47,6 +47,8 @@ const app = createApp({
   config,
   logger,
   checkDatabase: async () => undefined,
+  sql,
+  repository: createPostgresWebhookRepository(sql),
   webhooks: {
     service: createWebhookService({
       repository: createPostgresWebhookRepository(sql),
@@ -115,7 +117,9 @@ async function deliverAndGetId(body: Record<string, unknown>): Promise<string> {
 }
 
 async function eventCount(): Promise<number> {
-  const [row] = await sql<{ count: number }[]>`SELECT count(*)::int AS count FROM provider_events`;
+  const [row] = await sql<
+    { count: number }[]
+  >`SELECT count(*)::int AS count FROM provider_events`;
   return row?.count ?? 0;
 }
 
@@ -132,7 +136,10 @@ describe("failed-event retries", () => {
     const before = await getProviderEvent(sql, eventId);
 
     const response = await deliver(body, 10);
-    const json = (await response.json()) as { event_id: string; retried?: boolean };
+    const json = (await response.json()) as {
+      event_id: string;
+      retried?: boolean;
+    };
 
     expect(response.status).toBe(202);
     expect(json).toMatchObject({ event_id: eventId, retried: true });
@@ -142,7 +149,9 @@ describe("failed-event retries", () => {
     expect(after?.last_error).toBeNull();
     expect(after?.locked_until).toBeNull();
     expect(after?.payload).toEqual(before?.payload);
-    expect(after?.occurred_at.toISOString()).toBe(before?.occurred_at.toISOString());
+    expect(after?.occurred_at.toISOString()).toBe(
+      before?.occurred_at.toISOString(),
+    );
     expect(after?.provider_sequence).toBe(before?.provider_sequence);
     expect(after?.signature_timestamp.toISOString()).toBe(
       new Date((TEST_NOW_SECONDS + 10) * 1000).toISOString(),
@@ -159,7 +168,10 @@ describe("failed-event retries", () => {
 
     const nextBody = changedBody();
     const response = await deliver(nextBody, 20);
-    const json = (await response.json()) as { event_id: string; retried?: boolean };
+    const json = (await response.json()) as {
+      event_id: string;
+      retried?: boolean;
+    };
 
     expect(response.status).toBe(202);
     expect(json).toMatchObject({ event_id: eventId, retried: true });
@@ -224,7 +236,8 @@ describe("failed-event retries", () => {
 
     const candidates = [bodyB, bodyC].map((body, index) => ({
       payload: parseProviderEventPayload(body).payload,
-      occurredAt: index === 0 ? "2026-12-14T10:10:00.000Z" : "2026-12-14T10:20:00.000Z",
+      occurredAt:
+        index === 0 ? "2026-12-14T10:10:00.000Z" : "2026-12-14T10:20:00.000Z",
       sequence: index === 0 ? "201" : "202",
       signatureTimestamp: new Date(
         (TEST_NOW_SECONDS + (index === 0 ? 10 : 20)) * 1000,
@@ -263,7 +276,9 @@ describe("failed-event retries", () => {
     expect(after?.attempt_count).toBe(4);
     expect(after?.locked_until?.toISOString()).toBe(lockedUntil.toISOString());
     expect(after?.payload).toEqual(before?.payload);
-    expect(after?.occurred_at.toISOString()).toBe(before?.occurred_at.toISOString());
+    expect(after?.occurred_at.toISOString()).toBe(
+      before?.occurred_at.toISOString(),
+    );
     expect(after?.provider_sequence).toBe(before?.provider_sequence);
     expect(after?.signature_timestamp.toISOString()).toBe(
       before?.signature_timestamp.toISOString(),
@@ -287,7 +302,9 @@ describe("failed-event retries", () => {
     expect(after?.attempt_count).toBe(5);
     expect(after?.processed_at?.toISOString()).toBe(TEST_NOW.toISOString());
     expect(after?.payload).toEqual(before?.payload);
-    expect(after?.occurred_at.toISOString()).toBe(before?.occurred_at.toISOString());
+    expect(after?.occurred_at.toISOString()).toBe(
+      before?.occurred_at.toISOString(),
+    );
     expect(after?.provider_sequence).toBe(before?.provider_sequence);
     expect(after?.signature_timestamp.toISOString()).toBe(
       before?.signature_timestamp.toISOString(),
@@ -304,7 +321,9 @@ describe("failed-event retries", () => {
     const after = await getProviderEvent(sql, eventId);
     expect(after?.status).toBe("received");
     expect(after?.payload).toEqual(before?.payload);
-    expect(after?.occurred_at.toISOString()).toBe(before?.occurred_at.toISOString());
+    expect(after?.occurred_at.toISOString()).toBe(
+      before?.occurred_at.toISOString(),
+    );
     expect(after?.provider_sequence).toBe(before?.provider_sequence);
     expect(after?.signature_timestamp.toISOString()).toBe(
       before?.signature_timestamp.toISOString(),
@@ -389,7 +408,9 @@ describe("failed-event retries", () => {
       // guarded UPDATE matches nothing.
       expect(response.status).toBe(202);
       expect(after?.status).toBe("received");
-      expect(after?.payload).toEqual(parseProviderEventPayload(nextBody).payload);
+      expect(after?.payload).toEqual(
+        parseProviderEventPayload(nextBody).payload,
+      );
       expect(after?.provider_sequence).toBe("777");
     }
 

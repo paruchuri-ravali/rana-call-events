@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { MiddlewareHandler } from "hono";
-import type { Logger } from "pino";
-import type { AppEnv } from "../types.js";
+import type { Logger } from "../../helpers/logger.js";
+import type { AppEnv } from "../../types.ts";
 
 /**
  * Give every request an id, a child logger, and a completion log line.
@@ -16,7 +16,8 @@ const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
 export function requestContext(baseLogger: Logger): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const incoming = c.req.header("x-request-id");
-    const requestId = incoming && REQUEST_ID_PATTERN.test(incoming) ? incoming : randomUUID();
+    const requestId =
+      incoming && REQUEST_ID_PATTERN.test(incoming) ? incoming : randomUUID();
 
     c.set("requestId", requestId);
     c.set("logger", baseLogger.child({ requestId }));

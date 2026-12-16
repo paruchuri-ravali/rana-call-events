@@ -1,4 +1,4 @@
-import type { Logger } from "pino";
+import type { Logger } from "./helpers/logger.js";
 
 /**
  * Values that middleware attaches to the Hono context and every later handler
@@ -7,6 +7,9 @@ import type { Logger } from "pino";
 export interface AppVariables {
   requestId: string;
   logger: Logger;
+  /** Set by the API-key auth middleware on internal routes. */
+  workspaceId?: string;
+  apiKeyId?: string;
 }
 
 export type AppEnv = { Variables: AppVariables };

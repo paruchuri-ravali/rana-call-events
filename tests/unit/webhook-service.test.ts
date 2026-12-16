@@ -1,4 +1,3 @@
-import pino from "pino";
 import { describe, expect, it } from "vitest";
 import type {
   ProviderAccountRecord,
@@ -6,8 +5,15 @@ import type {
   RecordEventResult,
   WebhookRepository,
 } from "../../src/db/repositories/provider-events.js";
-import { decodeEncryptionKey, encryptSecret } from "../../src/lib/crypto.js";
-import { createWebhookService, type IngestWebhookInput } from "../../src/webhooks/service.js";
+import {
+  decodeEncryptionKey,
+  encryptSecret,
+} from "../../src/helpers/crypto.js";
+import { createLogger } from "../../src/helpers/logger.js";
+import {
+  createWebhookService,
+  type IngestWebhookInput,
+} from "../../src/handlers/webhook-handler.js";
 import { TEST_SECRET_ENCRYPTION_KEY } from "../helpers/test-db.js";
 import {
   buildCompletedEvent,
@@ -20,7 +26,9 @@ import {
 
 const ENCRYPTION_KEY = decodeEncryptionKey(TEST_SECRET_ENCRYPTION_KEY);
 
-function account(overrides: Partial<ProviderAccountRecord> = {}): ProviderAccountRecord {
+function account(
+  overrides: Partial<ProviderAccountRecord> = {},
+): ProviderAccountRecord {
   return {
     id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     workspaceId: "11111111-1111-4111-8111-111111111111",
@@ -41,7 +49,9 @@ interface FakeRepository {
   recordError: unknown;
 }
 
-function fakeRepository(accountResult: ProviderAccountRecord | null): FakeRepository {
+function fakeRepository(
+  accountResult: ProviderAccountRecord | null,
+): FakeRepository {
   const state: FakeRepository = {
     repository: {
       async findProviderAccount() {
@@ -53,10 +63,77 @@ function fakeRepository(accountResult: ProviderAccountRecord | null): FakeReposi
         if (state.recordError) throw state.recordError;
         return state.recordResult;
       },
+      async claimEvent() {
+        return null;
+      },
+      async listExpiredProcessingEvents() {
+        return [];
+      },
+      async listWorkspacesWithPendingEvents() {
+        return [];
+      },
+      async reclaimEvent() {
+        return false;
+      },
+      async recordProcessingFailure() {
+        return undefined;
+      },
+      async scheduleRequeue() {
+        return undefined;
+      },
+      async getEventFailureCount() {
+        return null;
+      },
+      async getDeadLetterEvents() {
+        return [];
+      },
+      async replayDeadLetterEvent() {
+        return undefined;
+      },
+      async getDashboardStats() {
+        return {
+          events: {
+            total: 0,
+            received: 0,
+            processing: 0,
+            processed: 0,
+            failed: 0,
+          },
+          dlq: 0,
+          totalDurationSeconds: 0,
+          totalBillableUnits: 0,
+          deliveries: { delivered: 0, failed: 0, deadLetter: 0 },
+        };
+      },
+      async listEvents() {
+        return { items: [], total: 0 };
+      },
+      async getEventDetail() {
+        return null;
+      },
+      async getWorkspaceOverview() {
+        return null;
+      },
+      async listProviderAccountsForDashboard() {
+        return [];
+      },
+      async listCalls() {
+        return { items: [], total: 0 };
+      },
+      async getUsageOverview() {
+        return { months: [], corrections: [] };
+      },
+      async findFirstProviderAccountByWorkspace() {
+        return null;
+      },
     },
     recordCalls: [],
     accountResult,
-    recordResult: { outcome: "accepted", eventId: "event-uuid", retried: false },
+    recordResult: {
+      outcome: "accepted",
+      eventId: "event-uuid",
+      retried: false,
+    },
     findError: undefined,
     recordError: undefined,
   };
@@ -66,14 +143,16 @@ function fakeRepository(accountResult: ProviderAccountRecord | null): FakeReposi
 
 function captureLogger() {
   const lines: string[] = [];
-  const logger = pino(
-    { level: "info", base: null },
-    {
+  const logger = createLogger({
+    level: "info",
+    serviceName: "rana-call-events",
+    serviceVersion: "test",
+    destination: {
       write(chunk: string) {
         lines.push(chunk);
       },
     },
-  );
+  });
   return { logger, lines };
 }
 
@@ -147,7 +226,7 @@ describe("webhook service", () => {
     });
     expect(state.recordCalls[0]?.payload).not.toHaveProperty("workspace_id");
     expect(
-      (state.recordCalls[0]?.payload.call as Record<string, unknown> | undefined),
+      state.recordCalls[0]?.payload.call as Record<string, unknown> | undefined,
     ).not.toHaveProperty("workspace_id");
   });
 
@@ -161,7 +240,11 @@ describe("webhook service", () => {
       eventId: "existing-uuid",
     });
 
-    state.recordResult = { outcome: "accepted", eventId: "existing-uuid", retried: true };
+    state.recordResult = {
+      outcome: "accepted",
+      eventId: "existing-uuid",
+      retried: true,
+    };
     await expect(service.ingest(ingestInput())).resolves.toEqual({
       outcome: "accepted",
       eventId: "existing-uuid",
@@ -192,7 +275,9 @@ describe("webhook service", () => {
   });
 
   it("returns 500, not 401, when the stored secret cannot be decrypted", async () => {
-    const state = fakeRepository(account({ signingSecretEncrypted: "v1.bad.bad.bad" }));
+    const state = fakeRepository(
+      account({ signingSecretEncrypted: "v1.bad.bad.bad" }),
+    );
     const service = serviceFor(state.repository);
 
     await expect(service.ingest(ingestInput())).rejects.toMatchObject({
@@ -205,7 +290,10 @@ describe("webhook service", () => {
   it("accepts the previous secret during its grace window", async () => {
     const state = fakeRepository(
       account({
-        previousSigningSecretEncrypted: encryptSecret(TEST_PREVIOUS_SECRET, ENCRYPTION_KEY),
+        previousSigningSecretEncrypted: encryptSecret(
+          TEST_PREVIOUS_SECRET,
+          ENCRYPTION_KEY,
+        ),
         previousSecretExpiresAt: new Date(TEST_NOW.getTime() + 60_000),
       }),
     );
@@ -229,7 +317,10 @@ describe("webhook service", () => {
   it("rejects the previous secret after it expires", async () => {
     const state = fakeRepository(
       account({
-        previousSigningSecretEncrypted: encryptSecret(TEST_PREVIOUS_SECRET, ENCRYPTION_KEY),
+        previousSigningSecretEncrypted: encryptSecret(
+          TEST_PREVIOUS_SECRET,
+          ENCRYPTION_KEY,
+        ),
         previousSecretExpiresAt: new Date(TEST_NOW.getTime() - 1),
       }),
     );

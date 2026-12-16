@@ -45,7 +45,10 @@ try {
   console.log("Migrations applied successfully.");
 } catch (error) {
   // Database errors can contain SQL fragments; print only the message.
-  console.error("Migration failed:", error instanceof Error ? error.message : "unknown error");
+  console.error(
+    "Migration failed:",
+    error instanceof Error ? error.message : "unknown error",
+  );
   process.exitCode = 1;
 } finally {
   await client.close();

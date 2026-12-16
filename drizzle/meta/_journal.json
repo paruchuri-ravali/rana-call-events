@@ -15,6 +15,27 @@
       "when": 1797231934207,
       "tag": "0001_updated_at_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797315835926,
+      "tag": "0002_webhook_deliveries",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797316863708,
+      "tag": "0003_delivery_retries",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797387260190,
+      "tag": "0004_row_level_security",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isIsoDateTime, parseIsoDateTime } from "../../src/lib/datetime.js";
+import { isIsoDateTime, parseIsoDateTime } from "../../src/helpers/datetime.js";
 
 describe("parseIsoDateTime", () => {
   it("accepts UTC timestamps with and without fractional seconds", () => {

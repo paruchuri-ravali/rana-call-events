@@ -1,14 +1,14 @@
 import { Writable } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { createLogger } from "../../src/lib/logger.js";
+import { createLogger } from "../../src/helpers/logger.js";
 
 function captureLogs() {
-  const lines: Record<string, unknown>[] = [];
+  const lines: string[] = [];
 
   const destination = new Writable({
     write(chunk, _encoding, callback) {
       for (const line of chunk.toString().split("\n")) {
-        if (line.trim().length > 0) lines.push(JSON.parse(line) as Record<string, unknown>);
+        if (line.trim().length > 0) lines.push(line);
       }
       callback();
     },
@@ -40,7 +40,7 @@ describe("createLogger redaction", () => {
       "delivery_attempted",
     );
 
-    const raw = JSON.stringify(lines);
+    const raw = lines.join("\n");
     expect(raw).not.toContain("rk_live_super_secret");
     expect(raw).not.toContain("rk_live_abc123");
     expect(raw).not.toContain("deadbeef");
@@ -49,21 +49,67 @@ describe("createLogger redaction", () => {
     expect(raw).not.toContain("5559876543");
     expect(raw).toContain("[redacted]");
     expect(raw).toContain("dlv_123");
+    expect(raw).toContain("[INFO] delivery_attempted");
   });
 
-  it("adds service metadata and a level label to every line", () => {
+  it("prints a readable prefix, the message and context values", () => {
     const { lines, destination } = captureLogs();
     const logger = createLogger({ ...loggerOptions, destination });
 
     logger.info({ requestId: "req-12345678" }, "request_completed");
 
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({
-      service: "rana-call-events",
-      version: "0.1.0",
-      level: "info",
-      msg: "request_completed",
-      requestId: "req-12345678",
+    expect(lines[0]).toBe("[INFO] request_completed requestId=req-12345678");
+  });
+
+  it("keeps child bindings (request id) on every line", () => {
+    const { lines, destination } = captureLogs();
+    const logger = createLogger({ ...loggerOptions, destination });
+
+    logger
+      .child({ requestId: "req-99999999" })
+      .warn({ status: 503 }, "readiness_failed");
+
+    expect(lines[0]).toContain("[WARN] readiness_failed");
+    expect(lines[0]).toContain("requestId=req-99999999");
+    expect(lines[0]).toContain("status=503");
+  });
+
+  it("prints error messages with stack traces on error lines", () => {
+    const { lines, destination } = captureLogs();
+    const logger = createLogger({ ...loggerOptions, destination });
+
+    logger.error(
+      { err: new Error("database connection failed") },
+      "startup_failed",
+    );
+
+    const raw = lines.join("\n");
+    expect(raw).toContain("[ERROR] startup_failed");
+    expect(raw).toContain("database connection failed");
+    expect(raw).toContain("Error:");
+  });
+
+  it("honours the configured level (debug suppressed at info, silent mutes all)", () => {
+    const { lines, destination } = captureLogs();
+    const logger = createLogger({ ...loggerOptions, destination });
+
+    logger.debug("chatty_debug_line");
+    logger.info("visible_info_line");
+    expect(lines.join("\n")).not.toContain("chatty_debug_line");
+    expect(lines.join("\n")).toContain("[INFO] visible_info_line");
+
+    const silentLines: string[] = [];
+    const silent = createLogger({
+      ...loggerOptions,
+      level: "silent",
+      destination: {
+        write(chunk: string) {
+          silentLines.push(chunk);
+        },
+      },
     });
+    silent.error("must_not_appear");
+    expect(silentLines).toEqual([]);
   });
 });

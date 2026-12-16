@@ -16,7 +16,10 @@ export class BodyTooLargeError extends Error {
 
 const CONTENT_LENGTH_PATTERN = /^\d+$/;
 
-export async function readBoundedBody(request: Request, maxBytes: number): Promise<Uint8Array> {
+export async function readBoundedBody(
+  request: Request,
+  maxBytes: number,
+): Promise<Uint8Array> {
   const declared = request.headers.get("content-length");
   if (declared !== null && CONTENT_LENGTH_PATTERN.test(declared)) {
     const declaredBytes = Number(declared);

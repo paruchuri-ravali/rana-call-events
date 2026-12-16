@@ -62,6 +62,9 @@ export const Errors = {
   badRequest: (message = "Invalid request") =>
     new AppError({ code: "bad_request", status: 400, message }),
 
+  conflict: (message = "Conflict") =>
+    new AppError({ code: "conflict", status: 409, message }),
+
   invalidSignature: (message = "Invalid signature") =>
     new AppError({ code: "invalid_signature", status: 401, message }),
 
@@ -81,7 +84,12 @@ export const Errors = {
     new AppError({ code: "payload_too_large", status: 413, message }),
 
   serviceUnavailable: (message = "Service temporarily unavailable") =>
-    new AppError({ code: "service_unavailable", status: 503, message, retryable: true }),
+    new AppError({
+      code: "service_unavailable",
+      status: 503,
+      message,
+      retryable: true,
+    }),
 
   internal: (cause?: unknown) =>
     new AppError({

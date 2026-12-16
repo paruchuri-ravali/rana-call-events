@@ -1,14 +1,18 @@
 import { existsSync } from "node:fs";
 import { serve } from "@hono/node-server";
 import { ConfigError, loadConfig } from "./config.js";
+import { createScopedSql } from "./db/workspace-scope.js";
 import { createDbClient, pingDatabase } from "./db/client.js";
 import { createPostgresWebhookRepository } from "./db/repositories/provider-events.js";
 import { createApp } from "./http/app.js";
-import { decodeEncryptionKey } from "./lib/crypto.js";
-import { toLogError } from "./lib/errors.js";
-import { createLogger } from "./lib/logger.js";
-import { describeDatabase } from "./lib/redact.js";
-import { createWebhookService } from "./webhooks/service.js";
+import { decodeEncryptionKey } from "./helpers/crypto.js";
+import { toLogError } from "./helpers/errors.js";
+import { createLogger } from "./helpers/logger.js";
+import { describeDatabase } from "./helpers/redact.js";
+import { createWebhookService } from "./handlers/webhook-handler.js";
+import { createCustomerWebhookService } from "./services/customer-webhook.service.js";
+import { createRetryScheduler } from "./services/retry-scheduler.service.js";
+import { createProviderEventWorker } from "./services/provider-event-worker.service.js";
 
 /**
  * Process entrypoint: load config -> build infrastructure -> listen ->
@@ -49,24 +53,68 @@ async function main(): Promise<void> {
     applicationName: config.SERVICE_NAME,
   });
 
+  // Unscoped calls behave like db.sql (system paths); calls made inside an
+  // authenticated request run as the RLS-enforced tenant role.
+  const sql = createScopedSql(db.sql);
+
   // Decode the key once: an invalid key is a startup error, not a per-request
   // failure. Individual provider secrets are decrypted per request.
   const encryptionKey = decodeEncryptionKey(config.SECRET_ENCRYPTION_KEY);
   const webhookService = createWebhookService({
-    repository: createPostgresWebhookRepository(db.sql),
+    repository: createPostgresWebhookRepository(sql),
     encryptionKey,
     signatureToleranceSeconds: config.WEBHOOK_SIGNATURE_TOLERANCE_SECONDS,
+  });
+
+  const customerWebhooks = createCustomerWebhookService({
+    sql: sql,
+    encryptionKey,
+    logger,
+    deliveryRetry: {
+      maxAttempts: config.CUSTOMER_WEBHOOK_MAX_ATTEMPTS,
+      baseDelayMs: config.CUSTOMER_WEBHOOK_RETRY_BASE_DELAY_MS,
+    },
   });
 
   const app = createApp({
     config,
     logger,
-    checkDatabase: () => pingDatabase(db.sql),
+    checkDatabase: () => pingDatabase(sql),
+    sql: sql,
+    repository: createPostgresWebhookRepository(sql),
+    customerWebhooks,
     webhooks: {
       service: webhookService,
       maxBodyBytes: config.WEBHOOK_MAX_BODY_BYTES,
     },
   });
+
+  const retryScheduler = createRetryScheduler(sql, {
+    maxAttempts: config.RETRY_MAX_ATTEMPTS,
+    batchSize: config.RETRY_BATCH_SIZE,
+    intervalMs: config.RETRY_SCHEDULER_INTERVAL_MS,
+    logger,
+  });
+  if (config.RETRY_SCHEDULER_ENABLED) {
+    retryScheduler.start();
+  }
+  if (config.CUSTOMER_WEBHOOK_RETRY_ENABLED) {
+    customerWebhooks.startRetryLoop(config.CUSTOMER_WEBHOOK_RETRY_INTERVAL_MS);
+  }
+
+  const providerWorker = createProviderEventWorker(
+    sql,
+    createPostgresWebhookRepository(sql),
+    {
+      batchSize: config.PROVIDER_WORKER_BATCH_SIZE,
+      pollIntervalMs: config.PROVIDER_WORKER_POLL_INTERVAL_MS,
+      logger,
+      customerWebhooks,
+    },
+  );
+  if (config.PROVIDER_WORKER_ENABLED) {
+    providerWorker.start();
+  }
 
   const server = serve({ fetch: app.fetch, port: config.PORT }, (info) => {
     logger.info(
@@ -95,11 +143,16 @@ async function main(): Promise<void> {
     forceExit.unref();
 
     try {
-      const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+      const closed = new Promise<void>((resolve) =>
+        server.close(() => resolve()),
+      );
       // HTTP/2 servers do not expose closeIdleConnections; guard at runtime.
       if ("closeIdleConnections" in server) server.closeIdleConnections();
       await closed;
 
+      retryScheduler.stop();
+      customerWebhooks.stopRetryLoop();
+      providerWorker.stop();
       await db.close();
 
       clearTimeout(forceExit);

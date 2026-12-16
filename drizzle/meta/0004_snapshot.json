@@ -1,0 +1,1630 @@
+{
+  "id": "fd903cf2-4c56-4025-9b49-b5820da4b131",
+  "prevId": "9829f8f6-da81-4e90-8af5-f8630b7a073e",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.api_keys": {
+      "name": "api_keys",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key_prefix": {
+          "name": "key_prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key_hash": {
+          "name": "key_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hash_version": {
+          "name": "hash_version",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "last_used_at": {
+          "name": "last_used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "ix_api_keys_workspace_active": {
+          "name": "ix_api_keys_workspace_active",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"api_keys\".\"revoked_at\" IS NULL",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "api_keys_workspace_id_workspaces_id_fk": {
+          "name": "api_keys_workspace_id_workspaces_id_fk",
+          "tableFrom": "api_keys",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "tableTo": "workspaces",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ux_api_keys_prefix": {
+          "name": "ux_api_keys_prefix",
+          "columns": [
+            "key_prefix"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ck_api_keys_hash_hex": {
+          "name": "ck_api_keys_hash_hex",
+          "value": "\"api_keys\".\"key_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "ck_api_keys_prefix_length": {
+          "name": "ck_api_keys_prefix_length",
+          "value": "char_length(\"api_keys\".\"key_prefix\") BETWEEN 8 AND 40"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.calls": {
+      "name": "calls",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider_account_id": {
+          "name": "provider_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider_call_id": {
+          "name": "provider_call_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "direction": {
+          "name": "direction",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "from_number": {
+          "name": "from_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "to_number": {
+          "name": "to_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "duration_seconds": {
+          "name": "duration_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provider_sequence": {
+          "name": "provider_sequence",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "last_event_id": {
+          "name": "last_event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "ix_calls_workspace_ended": {
+          "name": "ix_calls_workspace_ended",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "ended_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ix_calls_workspace_status": {
+          "name": "ix_calls_workspace_status",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "fk_calls_account_workspace": {
+          "name": "fk_calls_account_workspace",
+          "tableFrom": "calls",
+          "columnsFrom": [
+            "workspace_id",
+            "provider_account_id"
+          ],
+          "tableTo": "provider_accounts",
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "fk_calls_last_event_workspace": {
+          "name": "fk_calls_last_event_workspace",
+          "tableFrom": "calls",
+          "columnsFrom": [
+            "workspace_id",
+            "last_event_id"
+          ],
+          "tableTo": "provider_events",
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ux_calls_account_call": {
+          "name": "ux_calls_account_call",
+          "columns": [
+            "provider_account_id",
+            "provider_call_id"
+          ],
+          "nullsNotDistinct": false
+        },
+        "ux_calls_workspace_id": {
+          "name": "ux_calls_workspace_id",
+          "columns": [
+            "workspace_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ck_calls_status": {
+          "name": "ck_calls_status",
+          "value": "\"calls\".\"status\" IN ('in_progress','completed','failed','no_answer','busy','canceled')"
+        },
+        "ck_calls_direction": {
+          "name": "ck_calls_direction",
+          "value": "\"calls\".\"direction\" IN ('inbound','outbound')"
+        },
+        "ck_calls_duration_non_negative": {
+          "name": "ck_calls_duration_non_negative",
+          "value": "\"calls\".\"duration_seconds\" IS NULL OR \"calls\".\"duration_seconds\" >= 0"
+        },
+        "ck_calls_sequence_non_negative": {
+          "name": "ck_calls_sequence_non_negative",
+          "value": "\"calls\".\"provider_sequence\" >= 0"
+        },
+        "ck_calls_revision_positive": {
+          "name": "ck_calls_revision_positive",
+          "value": "\"calls\".\"revision\" >= 1"
+        },
+        "ck_calls_time_order": {
+          "name": "ck_calls_time_order",
+          "value": "\"calls\".\"started_at\" IS NULL OR \"calls\".\"ended_at\" IS NULL OR \"calls\".\"ended_at\" >= \"calls\".\"started_at\""
+        },
+        "ck_calls_from_number_length": {
+          "name": "ck_calls_from_number_length",
+          "value": "char_length(\"calls\".\"from_number\") BETWEEN 1 AND 32"
+        },
+        "ck_calls_to_number_length": {
+          "name": "ck_calls_to_number_length",
+          "value": "char_length(\"calls\".\"to_number\") BETWEEN 1 AND 32"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.provider_accounts": {
+      "name": "provider_accounts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "external_account_id": {
+          "name": "external_account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "signing_secret_encrypted": {
+          "name": "signing_secret_encrypted",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "signing_secret_key_version": {
+          "name": "signing_secret_key_version",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "signing_secret_last4": {
+          "name": "signing_secret_last4",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "previous_signing_secret_encrypted": {
+          "name": "previous_signing_secret_encrypted",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "previous_secret_expires_at": {
+          "name": "previous_secret_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "ix_provider_accounts_workspace": {
+          "name": "ix_provider_accounts_workspace",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "provider_accounts_workspace_id_workspaces_id_fk": {
+          "name": "provider_accounts_workspace_id_workspaces_id_fk",
+          "tableFrom": "provider_accounts",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "tableTo": "workspaces",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ux_provider_accounts_provider_external": {
+          "name": "ux_provider_accounts_provider_external",
+          "columns": [
+            "provider",
+            "external_account_id"
+          ],
+          "nullsNotDistinct": false
+        },
+        "ux_provider_accounts_workspace_id": {
+          "name": "ux_provider_accounts_workspace_id",
+          "columns": [
+            "workspace_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ck_provider_accounts_provider_format": {
+          "name": "ck_provider_accounts_provider_format",
+          "value": "\"provider_accounts\".\"provider\" ~ '^[a-z][a-z0-9_]{1,31}$'"
+        },
+        "ck_provider_accounts_secret_last4": {
+          "name": "ck_provider_accounts_secret_last4",
+          "value": "char_length(\"provider_accounts\".\"signing_secret_last4\") = 4"
+        },
+        "ck_provider_accounts_secret_envelope": {
+          "name": "ck_provider_accounts_secret_envelope",
+          "value": "\"provider_accounts\".\"signing_secret_encrypted\" ~ '^v[0-9]+\\.'"
+        },
+        "ck_provider_accounts_previous_envelope": {
+          "name": "ck_provider_accounts_previous_envelope",
+          "value": "\"provider_accounts\".\"previous_signing_secret_encrypted\" IS NULL OR \"provider_accounts\".\"previous_signing_secret_encrypted\" ~ '^v[0-9]+\\.'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.provider_events": {
+      "name": "provider_events",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider_account_id": {
+          "name": "provider_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider_event_id": {
+          "name": "provider_event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "event_type": {
+          "name": "event_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "occurred_at": {
+          "name": "occurred_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider_sequence": {
+          "name": "provider_sequence",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "signature_timestamp": {
+          "name": "signature_timestamp",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'received'"
+        },
+        "attempt_count": {
+          "name": "attempt_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "locked_until": {
+          "name": "locked_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failure_count": {
+          "name": "failure_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "next_retry_at": {
+          "name": "next_retry_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "processed_at": {
+          "name": "processed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "ix_provider_events_workspace_created": {
+          "name": "ix_provider_events_workspace_created",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ix_provider_events_pending": {
+          "name": "ix_provider_events_pending",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "locked_until",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"provider_events\".\"status\" <> 'processed'",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "fk_provider_events_account_workspace": {
+          "name": "fk_provider_events_account_workspace",
+          "tableFrom": "provider_events",
+          "columnsFrom": [
+            "workspace_id",
+            "provider_account_id"
+          ],
+          "tableTo": "provider_accounts",
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ux_provider_events_account_event": {
+          "name": "ux_provider_events_account_event",
+          "columns": [
+            "provider_account_id",
+            "provider_event_id"
+          ],
+          "nullsNotDistinct": false
+        },
+        "ux_provider_events_workspace_id": {
+          "name": "ux_provider_events_workspace_id",
+          "columns": [
+            "workspace_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ck_provider_events_status": {
+          "name": "ck_provider_events_status",
+          "value": "\"provider_events\".\"status\" IN ('received','processing','processed','failed')"
+        },
+        "ck_provider_events_type": {
+          "name": "ck_provider_events_type",
+          "value": "\"provider_events\".\"event_type\" IN ('call.completed')"
+        },
+        "ck_provider_events_attempt_count": {
+          "name": "ck_provider_events_attempt_count",
+          "value": "\"provider_events\".\"attempt_count\" >= 0"
+        },
+        "ck_provider_events_sequence_non_negative": {
+          "name": "ck_provider_events_sequence_non_negative",
+          "value": "\"provider_events\".\"provider_sequence\" IS NULL OR \"provider_events\".\"provider_sequence\" >= 0"
+        },
+        "ck_provider_events_processed_at": {
+          "name": "ck_provider_events_processed_at",
+          "value": "\"provider_events\".\"status\" <> 'processed' OR \"provider_events\".\"processed_at\" IS NOT NULL"
+        },
+        "ck_provider_events_locked_until": {
+          "name": "ck_provider_events_locked_until",
+          "value": "\"provider_events\".\"status\" <> 'processing' OR \"provider_events\".\"locked_until\" IS NOT NULL"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.usage_corrections": {
+      "name": "usage_corrections",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "usage_record_id": {
+          "name": "usage_record_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "call_id": {
+          "name": "call_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_event_id": {
+          "name": "source_event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "old_duration_seconds": {
+          "name": "old_duration_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "new_duration_seconds": {
+          "name": "new_duration_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "delta_seconds": {
+          "name": "delta_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "type": "stored",
+            "as": "\"new_duration_seconds\" - \"old_duration_seconds\""
+          }
+        },
+        "source_sequence": {
+          "name": "source_sequence",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor": {
+          "name": "actor",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "ix_usage_corrections_workspace_created": {
+          "name": "ix_usage_corrections_workspace_created",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ix_usage_corrections_call": {
+          "name": "ix_usage_corrections_call",
+          "columns": [
+            {
+              "expression": "call_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "fk_usage_corrections_record_workspace": {
+          "name": "fk_usage_corrections_record_workspace",
+          "tableFrom": "usage_corrections",
+          "columnsFrom": [
+            "workspace_id",
+            "usage_record_id"
+          ],
+          "tableTo": "usage_records",
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "fk_usage_corrections_call_workspace": {
+          "name": "fk_usage_corrections_call_workspace",
+          "tableFrom": "usage_corrections",
+          "columnsFrom": [
+            "workspace_id",
+            "call_id"
+          ],
+          "tableTo": "calls",
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "fk_usage_corrections_event_workspace": {
+          "name": "fk_usage_corrections_event_workspace",
+          "tableFrom": "usage_corrections",
+          "columnsFrom": [
+            "workspace_id",
+            "source_event_id"
+          ],
+          "tableTo": "provider_events",
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ux_usage_corrections_record_event": {
+          "name": "ux_usage_corrections_record_event",
+          "columns": [
+            "usage_record_id",
+            "source_event_id"
+          ],
+          "nullsNotDistinct": false
+        },
+        "ux_usage_corrections_record_sequence": {
+          "name": "ux_usage_corrections_record_sequence",
+          "columns": [
+            "usage_record_id",
+            "source_sequence"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ck_usage_corrections_old_non_negative": {
+          "name": "ck_usage_corrections_old_non_negative",
+          "value": "\"usage_corrections\".\"old_duration_seconds\" >= 0"
+        },
+        "ck_usage_corrections_new_non_negative": {
+          "name": "ck_usage_corrections_new_non_negative",
+          "value": "\"usage_corrections\".\"new_duration_seconds\" >= 0"
+        },
+        "ck_usage_corrections_changed": {
+          "name": "ck_usage_corrections_changed",
+          "value": "\"usage_corrections\".\"new_duration_seconds\" <> \"usage_corrections\".\"old_duration_seconds\""
+        },
+        "ck_usage_corrections_sequence_non_negative": {
+          "name": "ck_usage_corrections_sequence_non_negative",
+          "value": "\"usage_corrections\".\"source_sequence\" >= 0"
+        },
+        "ck_usage_corrections_reason": {
+          "name": "ck_usage_corrections_reason",
+          "value": "\"usage_corrections\".\"reason\" IN ('late_terminal_event','provider_correction','manual_adjustment')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.usage_records": {
+      "name": "usage_records",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "call_id": {
+          "name": "call_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "period": {
+          "name": "period",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "base_duration_seconds": {
+          "name": "base_duration_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "duration_seconds": {
+          "name": "duration_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "billable_units": {
+          "name": "billable_units",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_source_sequence": {
+          "name": "last_source_sequence",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
+        "correction_count": {
+          "name": "correction_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "ix_usage_records_workspace_period": {
+          "name": "ix_usage_records_workspace_period",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "period",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "fk_usage_records_call_workspace": {
+          "name": "fk_usage_records_call_workspace",
+          "tableFrom": "usage_records",
+          "columnsFrom": [
+            "workspace_id",
+            "call_id"
+          ],
+          "tableTo": "calls",
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ux_usage_records_call": {
+          "name": "ux_usage_records_call",
+          "columns": [
+            "call_id"
+          ],
+          "nullsNotDistinct": false
+        },
+        "ux_usage_records_workspace_id": {
+          "name": "ux_usage_records_workspace_id",
+          "columns": [
+            "workspace_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ck_usage_records_base_non_negative": {
+          "name": "ck_usage_records_base_non_negative",
+          "value": "\"usage_records\".\"base_duration_seconds\" >= 0"
+        },
+        "ck_usage_records_duration_non_negative": {
+          "name": "ck_usage_records_duration_non_negative",
+          "value": "\"usage_records\".\"duration_seconds\" >= 0"
+        },
+        "ck_usage_records_units_non_negative": {
+          "name": "ck_usage_records_units_non_negative",
+          "value": "\"usage_records\".\"billable_units\" >= 0"
+        },
+        "ck_usage_records_sequence_non_negative": {
+          "name": "ck_usage_records_sequence_non_negative",
+          "value": "\"usage_records\".\"last_source_sequence\" >= 0"
+        },
+        "ck_usage_records_correction_count": {
+          "name": "ck_usage_records_correction_count",
+          "value": "\"usage_records\".\"correction_count\" >= 0"
+        },
+        "ck_usage_records_period_start": {
+          "name": "ck_usage_records_period_start",
+          "value": "\"usage_records\".\"period\" = date_trunc('month', \"usage_records\".\"period\")::date"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.webhook_deliveries": {
+      "name": "webhook_deliveries",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "endpoint_id": {
+          "name": "endpoint_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "call_id": {
+          "name": "call_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source_event_id": {
+          "name": "source_event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "event_type": {
+          "name": "event_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempt_number": {
+          "name": "attempt_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "response_status": {
+          "name": "response_status",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "signature": {
+          "name": "signature",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "next_retry_at": {
+          "name": "next_retry_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "retry_claimed_until": {
+          "name": "retry_claimed_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempted_at": {
+          "name": "attempted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "ix_webhook_deliveries_workspace_created": {
+          "name": "ix_webhook_deliveries_workspace_created",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ix_webhook_deliveries_endpoint_created": {
+          "name": "ix_webhook_deliveries_endpoint_created",
+          "columns": [
+            {
+              "expression": "endpoint_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ix_webhook_deliveries_due_retry": {
+          "name": "ix_webhook_deliveries_due_retry",
+          "columns": [
+            {
+              "expression": "next_retry_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"webhook_deliveries\".\"status\" = 'failed' AND \"webhook_deliveries\".\"next_retry_at\" IS NOT NULL",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "fk_webhook_deliveries_endpoint_workspace": {
+          "name": "fk_webhook_deliveries_endpoint_workspace",
+          "tableFrom": "webhook_deliveries",
+          "columnsFrom": [
+            "workspace_id",
+            "endpoint_id"
+          ],
+          "tableTo": "webhook_endpoints",
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "fk_webhook_deliveries_call_workspace": {
+          "name": "fk_webhook_deliveries_call_workspace",
+          "tableFrom": "webhook_deliveries",
+          "columnsFrom": [
+            "workspace_id",
+            "call_id"
+          ],
+          "tableTo": "calls",
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "fk_webhook_deliveries_event_workspace": {
+          "name": "fk_webhook_deliveries_event_workspace",
+          "tableFrom": "webhook_deliveries",
+          "columnsFrom": [
+            "workspace_id",
+            "source_event_id"
+          ],
+          "tableTo": "provider_events",
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ux_webhook_deliveries_endpoint_event_attempt": {
+          "name": "ux_webhook_deliveries_endpoint_event_attempt",
+          "columns": [
+            "endpoint_id",
+            "source_event_id",
+            "attempt_number"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ck_webhook_deliveries_status": {
+          "name": "ck_webhook_deliveries_status",
+          "value": "\"webhook_deliveries\".\"status\" IN ('delivered','failed','dead_letter')"
+        },
+        "ck_webhook_deliveries_attempt_number": {
+          "name": "ck_webhook_deliveries_attempt_number",
+          "value": "\"webhook_deliveries\".\"attempt_number\" >= 1"
+        },
+        "ck_webhook_deliveries_response_status": {
+          "name": "ck_webhook_deliveries_response_status",
+          "value": "\"webhook_deliveries\".\"response_status\" IS NULL OR (\"webhook_deliveries\".\"response_status\" >= 100 AND \"webhook_deliveries\".\"response_status\" <= 599)"
+        },
+        "ck_webhook_deliveries_event_type_length": {
+          "name": "ck_webhook_deliveries_event_type_length",
+          "value": "char_length(\"webhook_deliveries\".\"event_type\") BETWEEN 1 AND 64"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.webhook_endpoints": {
+      "name": "webhook_endpoints",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "secret_encrypted": {
+          "name": "secret_encrypted",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "secret_key_version": {
+          "name": "secret_key_version",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "secret_last4": {
+          "name": "secret_last4",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "rotated_at": {
+          "name": "rotated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "ux_webhook_endpoints_one_active": {
+          "name": "ux_webhook_endpoints_one_active",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"webhook_endpoints\".\"enabled\"",
+          "concurrently": false
+        },
+        "ix_webhook_endpoints_workspace_created": {
+          "name": "ix_webhook_endpoints_workspace_created",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "webhook_endpoints_workspace_id_workspaces_id_fk": {
+          "name": "webhook_endpoints_workspace_id_workspaces_id_fk",
+          "tableFrom": "webhook_endpoints",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "tableTo": "workspaces",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ux_webhook_endpoints_workspace_id": {
+          "name": "ux_webhook_endpoints_workspace_id",
+          "columns": [
+            "workspace_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ck_webhook_endpoints_url": {
+          "name": "ck_webhook_endpoints_url",
+          "value": "\"webhook_endpoints\".\"url\" ~ '^https?://' AND char_length(\"webhook_endpoints\".\"url\") <= 2048"
+        },
+        "ck_webhook_endpoints_secret_last4": {
+          "name": "ck_webhook_endpoints_secret_last4",
+          "value": "char_length(\"webhook_endpoints\".\"secret_last4\") = 4"
+        },
+        "ck_webhook_endpoints_secret_envelope": {
+          "name": "ck_webhook_endpoints_secret_envelope",
+          "value": "\"webhook_endpoints\".\"secret_encrypted\" ~ '^v[0-9]+\\.'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.workspaces": {
+      "name": "workspaces",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ux_workspaces_slug": {
+          "name": "ux_workspaces_slug",
+          "columns": [
+            "slug"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ck_workspaces_name_length": {
+          "name": "ck_workspaces_name_length",
+          "value": "char_length(\"workspaces\".\"name\") BETWEEN 1 AND 200"
+        },
+        "ck_workspaces_slug_format": {
+          "name": "ck_workspaces_slug_format",
+          "value": "\"workspaces\".\"slug\" ~ '^[a-z0-9][a-z0-9-]{1,62}$'"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "views": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

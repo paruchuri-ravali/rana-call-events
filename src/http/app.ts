@@ -1,12 +1,20 @@
 import { Hono } from "hono";
-import type { Logger } from "pino";
+import { cors } from "hono/cors";
+import type { Logger } from "../helpers/logger.js";
 import type { Config } from "../config.js";
-import { AppError, Errors, toLogError } from "../lib/errors.js";
-import type { WebhookService } from "../webhooks/service.js";
-import { requestContext } from "./middleware/request-context.js";
+import { AppError, Errors, toLogError } from "../helpers/errors.js";
+import type { WebhookService } from "../handlers/webhook-handler.js";
+import { requestContext } from "../middlewares/middleware/request-context.js";
+import { createApiKeyAuth } from "../middlewares/middleware/api-key-auth.js";
 import { healthRoutes } from "./routes/health.js";
 import { providerWebhookRoutes } from "./routes/provider-webhooks.js";
-import type { AppEnv } from "./types.js";
+import { callProcessingRoutes } from "./routes/call-processing.js";
+import { retryRoutes } from "./routes/retry.js";
+import { customerWebhookRoutes } from "./routes/customer-webhooks.js";
+import { dashboardRoutes } from "./routes/dashboard.js";
+import { createDemoTestEventService } from "../services/demo-test-event.service.js";
+import { decodeEncryptionKey } from "../helpers/crypto.js";
+import type { AppEnv } from "../types.ts";
 
 export interface WebhookHttpDependencies {
   service: WebhookService;
@@ -17,6 +25,10 @@ export interface AppDependencies {
   config: Config;
   logger: Logger;
   checkDatabase: () => Promise<void>;
+  sql: any;
+  repository: any;
+  /** When supplied, successful processing dispatches customer webhooks. */
+  customerWebhooks?: any;
   /**
    * Optional so Phase 0 unit tests can build an app without a webhook service.
    * `server.ts` always supplies it.
@@ -34,6 +46,20 @@ export interface AppDependencies {
 export function createApp(deps: AppDependencies): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
+  app.use(
+    "*",
+    cors({
+      origin: deps.config.DASHBOARD_ORIGIN,
+      allowMethods: ["GET", "POST", "PATCH", "OPTIONS"],
+      allowHeaders: [
+        "Authorization",
+        "Content-Type",
+        "X-Api-Key",
+        "X-Provider-Signature",
+        "X-Request-Id",
+      ],
+    }),
+  );
   app.use("*", requestContext(deps.logger));
 
   /**
@@ -47,7 +73,11 @@ export function createApp(deps: AppDependencies): Hono<AppEnv> {
 
     if (appError.status >= 500) {
       logger.error(
-        { err: toLogError(error), code: appError.code, status: appError.status },
+        {
+          err: toLogError(error),
+          code: appError.code,
+          status: appError.status,
+        },
         "request_failed",
       );
     } else {
@@ -66,7 +96,9 @@ export function createApp(deps: AppDependencies): Hono<AppEnv> {
       {
         error: {
           code: appError.code,
-          message: appError.expose ? appError.message : "An unexpected error occurred",
+          message: appError.expose
+            ? appError.message
+            : "An unexpected error occurred",
           retryable: appError.retryable,
           request_id: requestId,
         },
@@ -94,6 +126,43 @@ export function createApp(deps: AppDependencies): Hono<AppEnv> {
   if (deps.webhooks) {
     app.route("/", providerWebhookRoutes(deps.webhooks));
   }
+
+  const apiKeyAuth = deps.sql
+    ? createApiKeyAuth({ sql: deps.sql, pepper: deps.config.API_KEY_PEPPER })
+    : undefined;
+
+  app.route(
+    "/",
+    callProcessingRoutes(
+      deps.sql,
+      deps.repository,
+      apiKeyAuth,
+      deps.customerWebhooks,
+    ),
+  );
+  app.route("/", retryRoutes(deps.repository, apiKeyAuth));
+  app.route("/", customerWebhookRoutes(deps.customerWebhooks, apiKeyAuth));
+
+  const demoService = deps.webhooks?.service
+    ? createDemoTestEventService({
+        repository: deps.repository,
+        webhookService: deps.webhooks.service,
+        encryptionKey: decodeEncryptionKey(deps.config.SECRET_ENCRYPTION_KEY),
+      })
+    : undefined;
+
+  app.route(
+    "/",
+    dashboardRoutes(
+      deps.repository,
+      {
+        dlqThreshold: deps.config.RETRY_MAX_ATTEMPTS,
+        demoEnabled: deps.config.DEMO_TEST_EVENT_ENABLED,
+        demoService,
+      },
+      apiKeyAuth,
+    ),
+  );
 
   return app;
 }

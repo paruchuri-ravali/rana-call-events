@@ -7,7 +7,7 @@ import {
   hashApiKey,
   hexDigestsEqual,
   secretLast4,
-} from "../../src/lib/crypto.js";
+} from "../../src/helpers/crypto.js";
 
 const pepper = "unit-test-pepper-0123456789abcdef0123456789";
 const encryptionKey = decodeEncryptionKey(
@@ -69,7 +69,9 @@ describe("secret encryption", () => {
   });
 
   it("produces a different ciphertext for the same input (random IV)", () => {
-    expect(encryptSecret(secret, encryptionKey)).not.toBe(encryptSecret(secret, encryptionKey));
+    expect(encryptSecret(secret, encryptionKey)).not.toBe(
+      encryptSecret(secret, encryptionKey),
+    );
   });
 
   it("rejects a tampered ciphertext or auth tag", () => {
@@ -102,7 +104,9 @@ describe("secret encryption", () => {
 
 describe("key decoding and comparison", () => {
   it("requires a 32-byte encryption key", () => {
-    expect(() => decodeEncryptionKey(Buffer.from("too-short").toString("base64"))).toThrow();
+    expect(() =>
+      decodeEncryptionKey(Buffer.from("too-short").toString("base64")),
+    ).toThrow();
   });
 
   it("compares hex digests in constant time semantics", () => {

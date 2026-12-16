@@ -49,7 +49,10 @@ export function parseIsoDateTime(value: string): Date | null {
     if (offsetMins > 59) return null;
 
     offsetMinutes = sign * (offsetHours * 60 + offsetMins);
-    if (offsetMinutes < MIN_OFFSET_MINUTES || offsetMinutes > MAX_OFFSET_MINUTES) {
+    if (
+      offsetMinutes < MIN_OFFSET_MINUTES ||
+      offsetMinutes > MAX_OFFSET_MINUTES
+    ) {
       return null;
     }
   }

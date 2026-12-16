@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { hexDigestsEqual } from "../lib/crypto.js";
+import { hexDigestsEqual } from "../helpers/crypto.js";
 
 /**
  * Stripe-style provider signature:
@@ -95,7 +95,9 @@ export type SignatureVerification =
   | { ok: true; matched: "current" | "previous"; timestamp: number }
   | { ok: false; reason: "malformed" | "stale" | "mismatch" };
 
-export function verifySignature(input: VerifySignatureInput): SignatureVerification {
+export function verifySignature(
+  input: VerifySignatureInput,
+): SignatureVerification {
   const parsed = parseSignatureHeader(input.header);
   if (!parsed) return { ok: false, reason: "malformed" };
 
@@ -104,8 +106,14 @@ export function verifySignature(input: VerifySignatureInput): SignatureVerificat
     return { ok: false, reason: "stale" };
   }
 
-  const current = computeSignature(parsed.timestamp, input.rawBody, input.currentSecret);
-  if (parsed.signatures.some((candidate) => hexDigestsEqual(candidate, current))) {
+  const current = computeSignature(
+    parsed.timestamp,
+    input.rawBody,
+    input.currentSecret,
+  );
+  if (
+    parsed.signatures.some((candidate) => hexDigestsEqual(candidate, current))
+  ) {
     return { ok: true, matched: "current", timestamp: parsed.timestamp };
   }
 
@@ -119,7 +127,11 @@ export function verifySignature(input: VerifySignatureInput): SignatureVerificat
       input.rawBody,
       input.previousSecret,
     );
-    if (parsed.signatures.some((candidate) => hexDigestsEqual(candidate, previous))) {
+    if (
+      parsed.signatures.some((candidate) =>
+        hexDigestsEqual(candidate, previous),
+      )
+    ) {
       return { ok: true, matched: "previous", timestamp: parsed.timestamp };
     }
   }

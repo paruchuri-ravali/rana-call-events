@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeDatabase, maskPhone } from "../../src/lib/redact.js";
+import { describeDatabase, maskPhone } from "../../src/helpers/redact.js";
 
 describe("maskPhone", () => {
   it("keeps only the last four digits", () => {
@@ -37,7 +37,9 @@ describe("describeDatabase", () => {
   });
 
   it("defaults the port and survives unparseable input", () => {
-    expect(describeDatabase("postgres://user:pass@localhost/db").port).toBe("5432");
+    expect(describeDatabase("postgres://user:pass@localhost/db").port).toBe(
+      "5432",
+    );
     expect(describeDatabase("not a url").host).toBe("(unparseable)");
   });
 });

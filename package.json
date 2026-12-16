@@ -4,14 +4,18 @@
   "private": true,
   "description": "Idempotent call-events ingestion and webhook delivery service",
   "type": "module",
-  "packageManager": "pnpm@12.25.1",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "dev:scheduler": "tsx watch src/scheduler.ts",
+    "dev:worker": "tsx watch src/provider-worker.ts",
+    "demo": "DEMO_ALLOW_TRUNCATE=1 tsx src/demo-e2e.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
+    "start:scheduler": "node dist/scheduler.js",
+    "start:worker": "node dist/provider-worker.js",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
     "test": "vitest run tests/unit",
     "test:watch": "vitest tests/unit",
@@ -29,7 +33,6 @@
     "@hono/node-server": "^2.1.11",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.2",
-    "pino": "^10.4.0",
     "postgres": "^4.3.0",
     "zod": "^4.6.7"
   },

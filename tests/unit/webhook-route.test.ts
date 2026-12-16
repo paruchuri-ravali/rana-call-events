@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../../src/config.js";
 import { createApp } from "../../src/http/app.js";
-import { Errors } from "../../src/lib/errors.js";
-import { createLogger } from "../../src/lib/logger.js";
+import { Errors } from "../../src/helpers/errors.js";
+import { createLogger } from "../../src/helpers/logger.js";
 import type {
   IngestWebhookInput,
   IngestWebhookResult,
   WebhookService,
-} from "../../src/webhooks/service.js";
+} from "../../src/handlers/webhook-handler.js";
 import {
   buildCompletedEvent,
   signWebhookHeader,
@@ -43,6 +43,8 @@ function buildApp(
     config,
     logger: appLogger,
     checkDatabase: async () => undefined,
+    sql: {} as any,
+    repository: {} as any,
     webhooks: { service, maxBodyBytes },
   });
 }
@@ -70,11 +72,14 @@ describe("provider webhook route", () => {
     }));
     const app = buildApp(fakeService(ingest));
 
-    const response = await app.request("/v1/webhooks/providers/demo/acct_acme_demo", {
-      method: "POST",
-      headers: signedHeaders(),
-      body: BODY,
-    });
+    const response = await app.request(
+      "/v1/webhooks/providers/demo/acct_acme_demo",
+      {
+        method: "POST",
+        headers: signedHeaders(),
+        body: BODY,
+      },
+    );
     const json = (await response.json()) as Record<string, unknown>;
 
     expect(response.status).toBe(202);
@@ -84,7 +89,9 @@ describe("provider webhook route", () => {
       duplicate: false,
     });
     expect(ingest).toHaveBeenCalledTimes(1);
-    expect(Buffer.from(ingest.mock.calls[0]![0].rawBody).toString("utf8")).toBe(BODY);
+    expect(Buffer.from(ingest.mock.calls[0]![0].rawBody).toString("utf8")).toBe(
+      BODY,
+    );
     expect(ingest.mock.calls[0]![0].signatureHeader).toBe(
       signedHeaders()["x-provider-signature"],
     );
@@ -99,11 +106,14 @@ describe("provider webhook route", () => {
       })),
     );
 
-    const response = await app.request("/v1/webhooks/providers/demo/acct_acme_demo", {
-      method: "POST",
-      headers: signedHeaders(),
-      body: BODY,
-    });
+    const response = await app.request(
+      "/v1/webhooks/providers/demo/acct_acme_demo",
+      {
+        method: "POST",
+        headers: signedHeaders(),
+        body: BODY,
+      },
+    );
     const json = (await response.json()) as Record<string, unknown>;
 
     expect(response.status).toBe(202);
@@ -120,11 +130,14 @@ describe("provider webhook route", () => {
       fakeService(async () => ({ outcome: "duplicate", eventId: "event-1" })),
     );
 
-    const response = await app.request("/v1/webhooks/providers/demo/acct_acme_demo", {
-      method: "POST",
-      headers: signedHeaders(),
-      body: BODY,
-    });
+    const response = await app.request(
+      "/v1/webhooks/providers/demo/acct_acme_demo",
+      {
+        method: "POST",
+        headers: signedHeaders(),
+        body: BODY,
+      },
+    );
     const json = (await response.json()) as Record<string, unknown>;
 
     expect(response.status).toBe(200);
@@ -142,15 +155,21 @@ describe("provider webhook route", () => {
       }),
     );
 
-    const response = await app.request("/v1/webhooks/providers/demo/acct_acme_demo", {
-      method: "POST",
-      headers: signedHeaders(),
-      body: BODY,
-    });
+    const response = await app.request(
+      "/v1/webhooks/providers/demo/acct_acme_demo",
+      {
+        method: "POST",
+        headers: signedHeaders(),
+        body: BODY,
+      },
+    );
     const json = (await response.json()) as { error: Record<string, unknown> };
 
     expect(response.status).toBe(401);
-    expect(json.error).toMatchObject({ code: "invalid_signature", retryable: false });
+    expect(json.error).toMatchObject({
+      code: "invalid_signature",
+      retryable: false,
+    });
     expect(json.error.request_id).toMatch(/^[0-9a-f-]{36}$/);
   });
 
@@ -164,16 +183,20 @@ describe("provider webhook route", () => {
       fakeService(async () => {
         if (code === "malformed_json") throw Errors.malformedJson();
         if (code === "invalid_payload") throw Errors.invalidPayload();
-        if (code === "unsupported_event_type") throw Errors.unsupportedEventType();
+        if (code === "unsupported_event_type")
+          throw Errors.unsupportedEventType();
         throw Errors.notFound("Provider account not found");
       }),
     );
 
-    const response = await app.request("/v1/webhooks/providers/demo/acct_acme_demo", {
-      method: "POST",
-      headers: signedHeaders(),
-      body: BODY,
-    });
+    const response = await app.request(
+      "/v1/webhooks/providers/demo/acct_acme_demo",
+      {
+        method: "POST",
+        headers: signedHeaders(),
+        body: BODY,
+      },
+    );
     const json = (await response.json()) as { error: { code: string } };
 
     expect(response.status).toBe(status);
@@ -187,18 +210,26 @@ describe("provider webhook route", () => {
     }));
     const app = buildApp(fakeService(ingest));
 
-    const missing = await app.request("/v1/webhooks/providers/demo/acct_acme_demo", {
-      method: "POST",
-      headers: { "x-provider-signature": signedHeaders()["x-provider-signature"] },
-      body: BODY,
-    });
+    const missing = await app.request(
+      "/v1/webhooks/providers/demo/acct_acme_demo",
+      {
+        method: "POST",
+        headers: {
+          "x-provider-signature": signedHeaders()["x-provider-signature"],
+        },
+        body: BODY,
+      },
+    );
     expect(missing.status).toBe(415);
 
-    const text = await app.request("/v1/webhooks/providers/demo/acct_acme_demo", {
-      method: "POST",
-      headers: signedHeaders({ "content-type": "text/plain" }),
-      body: BODY,
-    });
+    const text = await app.request(
+      "/v1/webhooks/providers/demo/acct_acme_demo",
+      {
+        method: "POST",
+        headers: signedHeaders({ "content-type": "text/plain" }),
+        body: BODY,
+      },
+    );
     expect(text.status).toBe(415);
     expect(ingest).not.toHaveBeenCalled();
   });
@@ -208,11 +239,14 @@ describe("provider webhook route", () => {
       fakeService(async () => ({ outcome: "duplicate", eventId: "event-1" })),
     );
 
-    const response = await app.request("/v1/webhooks/providers/demo/acct_acme_demo", {
-      method: "POST",
-      headers: signedHeaders({ "content-encoding": "gzip" }),
-      body: BODY,
-    });
+    const response = await app.request(
+      "/v1/webhooks/providers/demo/acct_acme_demo",
+      {
+        method: "POST",
+        headers: signedHeaders({ "content-encoding": "gzip" }),
+        body: BODY,
+      },
+    );
     expect(response.status).toBe(415);
   });
 
@@ -223,11 +257,14 @@ describe("provider webhook route", () => {
     }));
     const app = buildApp(fakeService(ingest), 32);
 
-    const response = await app.request("/v1/webhooks/providers/demo/acct_acme_demo", {
-      method: "POST",
-      headers: signedHeaders(),
-      body: BODY,
-    });
+    const response = await app.request(
+      "/v1/webhooks/providers/demo/acct_acme_demo",
+      {
+        method: "POST",
+        headers: signedHeaders(),
+        body: BODY,
+      },
+    );
     const json = (await response.json()) as { error: { code: string } };
 
     expect(response.status).toBe(413);
@@ -273,11 +310,14 @@ describe("provider webhook route", () => {
       }),
     );
 
-    const response = await app.request("/v1/webhooks/providers/demo/acct_acme_demo", {
-      method: "POST",
-      headers: signedHeaders(),
-      body: BODY,
-    });
+    const response = await app.request(
+      "/v1/webhooks/providers/demo/acct_acme_demo",
+      {
+        method: "POST",
+        headers: signedHeaders(),
+        body: BODY,
+      },
+    );
     const raw = await response.text();
 
     expect(response.status).toBe(503);

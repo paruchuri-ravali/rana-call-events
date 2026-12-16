@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { DEV_SEED, seedDemoData } from "../../src/db/seed.js";
-import { decodeEncryptionKey, decryptSecret, hashApiKey } from "../../src/lib/crypto.js";
+import {
+  decodeEncryptionKey,
+  decryptSecret,
+  hashApiKey,
+} from "../../src/helpers/crypto.js";
 import {
   createTestClient,
   migrateTestDatabase,
@@ -8,7 +12,9 @@ import {
 } from "../helpers/test-db.js";
 
 const apiKeyPepper = "seed-test-pepper-0123456789abcdef0123456789";
-const secretEncryptionKey = Buffer.from("seed-test-encryption-key-32-byte").toString("base64");
+const secretEncryptionKey = Buffer.from(
+  "seed-test-encryption-key-32-byte",
+).toString("base64");
 
 const client = createTestClient();
 const sql = client.sql;
@@ -58,7 +64,9 @@ describe("development seed", () => {
       expect(key.key_hash).toMatch(/^[0-9a-f]{64}$/);
       expect(key.key_hash).not.toContain("rk_dev_");
 
-      const seedKey = DEV_SEED.apiKeys.find((candidate) => candidate.prefix === key.key_prefix);
+      const seedKey = DEV_SEED.apiKeys.find(
+        (candidate) => candidate.prefix === key.key_prefix,
+      );
       expect(seedKey).toBeDefined();
       expect(key.key_hash).toBe(hashApiKey(seedKey!.plaintext, apiKeyPepper));
       expect(key.key_hash).not.toBe(seedKey!.plaintext);
@@ -95,7 +103,9 @@ describe("development seed", () => {
     expect(decryptSecret(endpoint!.secret_encrypted, key)).toBe(
       DEV_SEED.webhookEndpoints[0].secret,
     );
-    expect(endpoint!.secret_last4).toBe(DEV_SEED.webhookEndpoints[0].secret.slice(-4));
+    expect(endpoint!.secret_last4).toBe(
+      DEV_SEED.webhookEndpoints[0].secret.slice(-4),
+    );
   });
 
   it("refuses to run in production", async () => {
