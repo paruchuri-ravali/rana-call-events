@@ -1,0 +1,1462 @@
+{
+  "info": {
+    "name": "RANA Call Events Service",
+    "description": "Demo collection for the Reliable Call Events assignment. Start the API (npm run dev), then run folders 0 to 6 in order (variables are built in). Dev keys and secrets are the public values printed by the seed script; they only work against the local database. The Body tab shows the real JSON; only the highlighted placeholders (event id, call id, sequence, times, duration) are filled by the pre-request script, which also signs the exact text and sets X-Provider-Signature. Open the Console to see the final body and signature.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "provider",
+      "value": "demo"
+    },
+    {
+      "key": "acme_account",
+      "value": "acct_acme_demo"
+    },
+    {
+      "key": "globex_account",
+      "value": "acct_globex_demo"
+    },
+    {
+      "key": "acme_key",
+      "value": "rk_dev_acme01_3f8c1d9a4b7e6c5d9f0a1b2c3d4e5f60718293a4b5c6d7e8f9012345678abcd"
+    },
+    {
+      "key": "globex_key",
+      "value": "rk_dev_globex02_9a8b7c6d5e4f30211203f4e5d6c7b8a9908172635445362718091a2b3c4d5e6f"
+    },
+    {
+      "key": "acme_signing_secret",
+      "value": "whsec_dev_acme_0123456789abcdef0123456789abcdef"
+    },
+    {
+      "key": "globex_signing_secret",
+      "value": "whsec_dev_globex_fedcba9876543210fedcba9876543210"
+    },
+    {
+      "key": "event_uuid",
+      "value": ""
+    },
+    {
+      "key": "delivery_id",
+      "value": ""
+    },
+    {
+      "key": "last_call_id",
+      "value": ""
+    },
+    {
+      "key": "last_seq",
+      "value": ""
+    },
+    {
+      "key": "last_evt_id",
+      "value": ""
+    },
+    {
+      "key": "last_occurred_at",
+      "value": ""
+    },
+    {
+      "key": "last_started_at",
+      "value": ""
+    },
+    {
+      "key": "last_ended_at",
+      "value": ""
+    },
+    {
+      "key": "last_duration",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Health",
+      "item": [
+        {
+          "name": "Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Process is up.",
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ready (database up)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ready', () => pm.expect(pm.response.json().status).to.eql('ready'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Checks the database connection.",
+            "url": {
+              "raw": "{{base_url}}/ready",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "ready"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Inbound provider webhooks (signed)",
+      "description": "The pre-request script signs each body with HMAC-SHA256 over `timestamp.rawBody` using the provider signing secret, and sends `X-Provider-Signature: t=<ts>,v1=<hex>`. Run these in order. Give the worker about 2 seconds before reading Calls.",
+      "item": [
+        {
+          "name": "1. Send NEW call event",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const SECRET = pm.collectionVariables.get('acme_signing_secret');",
+                  "const stamp = Date.now(), now = new Date();",
+                  "pm.variables.set('evt_id', 'evt_pm_' + stamp);",
+                  "pm.variables.set('call_id', 'call_pm_' + stamp);",
+                  "pm.variables.set('seq', String(Math.floor(stamp / 1000)));",
+                  "pm.variables.set('occurred_at', now.toISOString());",
+                  "pm.variables.set('started_at', new Date(stamp - 120 * 1000).toISOString());",
+                  "pm.variables.set('ended_at', now.toISOString());",
+                  "pm.variables.set('duration', 120);",
+                  "pm.collectionVariables.set('last_evt_id', pm.variables.get('evt_id'));",
+                  "pm.collectionVariables.set('last_occurred_at', pm.variables.get('occurred_at'));",
+                  "pm.collectionVariables.set('last_seq', pm.variables.get('seq'));",
+                  "pm.collectionVariables.set('last_call_id', pm.variables.get('call_id'));",
+                  "pm.collectionVariables.set('last_started_at', pm.variables.get('started_at'));",
+                  "pm.collectionVariables.set('last_ended_at', pm.variables.get('ended_at'));",
+                  "pm.collectionVariables.set('last_duration', pm.variables.get('duration'));",
+                  "",
+                  "// Sign exactly the text that will be sent, then send that same text.",
+                  "const body = pm.variables.replaceIn(pm.request.body.raw);",
+                  "pm.request.body.update(body);",
+                  "const ts = Math.floor(Date.now() / 1000);",
+                  "const sig = CryptoJS.HmacSHA256(ts + '.' + body, SECRET).toString(CryptoJS.enc.Hex);",
+                  "const header = 't=' + ts + ',v1=' + sig;",
+                  "pm.request.headers.upsert({ key: 'X-Provider-Signature', value: header });",
+                  "console.log('REQUEST BODY:\\n' + body);",
+                  "console.log('X-Provider-Signature: ' + header);",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 accepted', () => pm.response.to.have.status(202));",
+                  "const j = pm.response.json();",
+                  "pm.test('status is accepted', () => pm.expect(j.status).to.eql('accepted'));",
+                  "pm.collectionVariables.set('event_uuid', j.event_id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Provider-Signature",
+                "value": "(set by the pre-request script: t=<time>,v1=<HMAC-SHA256>)",
+                "description": "HMAC-SHA256 over '<timestamp>.<raw body>' with the provider signing secret."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{evt_id}}\",\n  \"type\": \"call.completed\",\n  \"occurred_at\": \"{{occurred_at}}\",\n  \"sequence\": \"{{seq}}\",\n  \"call\": {\n    \"id\": \"{{call_id}}\",\n    \"direction\": \"inbound\",\n    \"status\": \"completed\",\n    \"from\": \"+15550000001\",\n    \"to\": \"+15550000100\",\n    \"started_at\": \"{{started_at}}\",\n    \"ended_at\": \"{{ended_at}}\",\n    \"duration_seconds\": {{duration}}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/webhooks/providers/{{provider}}/{{acme_account}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "webhooks",
+                "providers",
+                "{{provider}}",
+                "{{acme_account}}"
+              ]
+            },
+            "description": "Valid signed event. Expected: 202 accepted. Creates a unique event and call id each run."
+          }
+        },
+        {
+          "name": "2. Re-send DUPLICATE (same event)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const SECRET = pm.collectionVariables.get('acme_signing_secret');",
+                  "if (!pm.collectionVariables.get('last_evt_id')) throw new Error('Run \"1. Send NEW call event\" first.');",
+                  "pm.variables.set('evt_id', pm.collectionVariables.get('last_evt_id'));",
+                  "pm.variables.set('occurred_at', pm.collectionVariables.get('last_occurred_at'));",
+                  "pm.variables.set('seq', pm.collectionVariables.get('last_seq'));",
+                  "pm.variables.set('call_id', pm.collectionVariables.get('last_call_id'));",
+                  "pm.variables.set('started_at', pm.collectionVariables.get('last_started_at'));",
+                  "pm.variables.set('ended_at', pm.collectionVariables.get('last_ended_at'));",
+                  "pm.variables.set('duration', pm.collectionVariables.get('last_duration'));",
+                  "// same event again, only the signature timestamp is new",
+                  "",
+                  "// Sign exactly the text that will be sent, then send that same text.",
+                  "const body = pm.variables.replaceIn(pm.request.body.raw);",
+                  "pm.request.body.update(body);",
+                  "const ts = Math.floor(Date.now() / 1000);",
+                  "const sig = CryptoJS.HmacSHA256(ts + '.' + body, SECRET).toString(CryptoJS.enc.Hex);",
+                  "const header = 't=' + ts + ',v1=' + sig;",
+                  "pm.request.headers.upsert({ key: 'X-Provider-Signature', value: header });",
+                  "console.log('REQUEST BODY:\\n' + body);",
+                  "console.log('X-Provider-Signature: ' + header);",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 duplicate', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('status is duplicate', () => pm.expect(j.status).to.eql('duplicate'));",
+                  "pm.test('same event id returned', () => pm.expect(j.event_id).to.eql(pm.collectionVariables.get('event_uuid')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Provider-Signature",
+                "value": "(set by the pre-request script: t=<time>,v1=<HMAC-SHA256>)",
+                "description": "HMAC-SHA256 over '<timestamp>.<raw body>' with the provider signing secret."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{evt_id}}\",\n  \"type\": \"call.completed\",\n  \"occurred_at\": \"{{occurred_at}}\",\n  \"sequence\": \"{{seq}}\",\n  \"call\": {\n    \"id\": \"{{call_id}}\",\n    \"direction\": \"inbound\",\n    \"status\": \"completed\",\n    \"from\": \"+15550000001\",\n    \"to\": \"+15550000100\",\n    \"started_at\": \"{{started_at}}\",\n    \"ended_at\": \"{{ended_at}}\",\n    \"duration_seconds\": {{duration}}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/webhooks/providers/{{provider}}/{{acme_account}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "webhooks",
+                "providers",
+                "{{provider}}",
+                "{{acme_account}}"
+              ]
+            },
+            "description": "Exactly the same event again with a fresh signature. Expected: 200 duplicate, no new row."
+          }
+        },
+        {
+          "name": "3. LATE update (higher sequence, 200s)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const SECRET = pm.collectionVariables.get('acme_signing_secret');",
+                  "if (!pm.collectionVariables.get('last_evt_id')) throw new Error('Run \"1. Send NEW call event\" first.');",
+                  "const stamp = Date.now(), now = new Date();",
+                  "pm.variables.set('evt_id', pm.collectionVariables.get('last_evt_id'));",
+                  "pm.variables.set('occurred_at', pm.collectionVariables.get('last_occurred_at'));",
+                  "pm.variables.set('seq', pm.collectionVariables.get('last_seq'));",
+                  "pm.variables.set('call_id', pm.collectionVariables.get('last_call_id'));",
+                  "pm.variables.set('started_at', pm.collectionVariables.get('last_started_at'));",
+                  "pm.variables.set('ended_at', pm.collectionVariables.get('last_ended_at'));",
+                  "pm.variables.set('duration', pm.collectionVariables.get('last_duration'));",
+                  "pm.variables.set('evt_id', 'evt_pm_late_' + stamp);",
+                  "pm.variables.set('seq', String(Number(pm.collectionVariables.get('last_seq')) + 5));",
+                  "pm.variables.set('occurred_at', now.toISOString());",
+                  "pm.variables.set('started_at', new Date(stamp - 200 * 1000).toISOString());",
+                  "pm.variables.set('ended_at', now.toISOString());",
+                  "pm.variables.set('duration', 200);",
+                  "",
+                  "// Sign exactly the text that will be sent, then send that same text.",
+                  "const body = pm.variables.replaceIn(pm.request.body.raw);",
+                  "pm.request.body.update(body);",
+                  "const ts = Math.floor(Date.now() / 1000);",
+                  "const sig = CryptoJS.HmacSHA256(ts + '.' + body, SECRET).toString(CryptoJS.enc.Hex);",
+                  "const header = 't=' + ts + ',v1=' + sig;",
+                  "pm.request.headers.upsert({ key: 'X-Provider-Signature', value: header });",
+                  "console.log('REQUEST BODY:\\n' + body);",
+                  "console.log('X-Provider-Signature: ' + header);",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 accepted', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Provider-Signature",
+                "value": "(set by the pre-request script: t=<time>,v1=<HMAC-SHA256>)",
+                "description": "HMAC-SHA256 over '<timestamp>.<raw body>' with the provider signing secret."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{evt_id}}\",\n  \"type\": \"call.completed\",\n  \"occurred_at\": \"{{occurred_at}}\",\n  \"sequence\": \"{{seq}}\",\n  \"call\": {\n    \"id\": \"{{call_id}}\",\n    \"direction\": \"inbound\",\n    \"status\": \"completed\",\n    \"from\": \"+15550000001\",\n    \"to\": \"+15550000100\",\n    \"started_at\": \"{{started_at}}\",\n    \"ended_at\": \"{{ended_at}}\",\n    \"duration_seconds\": {{duration}}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/webhooks/providers/{{provider}}/{{acme_account}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "webhooks",
+                "providers",
+                "{{provider}}",
+                "{{acme_account}}"
+              ]
+            },
+            "description": "Same call, newer sequence. Expected: 202. After processing, the call duration becomes 200s and usage gets a correction row."
+          }
+        },
+        {
+          "name": "4. STALE event (lower sequence, 99s)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const SECRET = pm.collectionVariables.get('acme_signing_secret');",
+                  "if (!pm.collectionVariables.get('last_evt_id')) throw new Error('Run \"1. Send NEW call event\" first.');",
+                  "const stamp = Date.now(), now = new Date();",
+                  "pm.variables.set('evt_id', pm.collectionVariables.get('last_evt_id'));",
+                  "pm.variables.set('occurred_at', pm.collectionVariables.get('last_occurred_at'));",
+                  "pm.variables.set('seq', pm.collectionVariables.get('last_seq'));",
+                  "pm.variables.set('call_id', pm.collectionVariables.get('last_call_id'));",
+                  "pm.variables.set('started_at', pm.collectionVariables.get('last_started_at'));",
+                  "pm.variables.set('ended_at', pm.collectionVariables.get('last_ended_at'));",
+                  "pm.variables.set('duration', pm.collectionVariables.get('last_duration'));",
+                  "pm.variables.set('evt_id', 'evt_pm_stale_' + stamp);",
+                  "pm.variables.set('seq', String(Number(pm.collectionVariables.get('last_seq')) - 5));",
+                  "pm.variables.set('occurred_at', now.toISOString());",
+                  "pm.variables.set('started_at', new Date(stamp - 99 * 1000).toISOString());",
+                  "pm.variables.set('ended_at', now.toISOString());",
+                  "pm.variables.set('duration', 99);",
+                  "",
+                  "// Sign exactly the text that will be sent, then send that same text.",
+                  "const body = pm.variables.replaceIn(pm.request.body.raw);",
+                  "pm.request.body.update(body);",
+                  "const ts = Math.floor(Date.now() / 1000);",
+                  "const sig = CryptoJS.HmacSHA256(ts + '.' + body, SECRET).toString(CryptoJS.enc.Hex);",
+                  "const header = 't=' + ts + ',v1=' + sig;",
+                  "pm.request.headers.upsert({ key: 'X-Provider-Signature', value: header });",
+                  "console.log('REQUEST BODY:\\n' + body);",
+                  "console.log('X-Provider-Signature: ' + header);",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 accepted (stored, ignored later by the worker)', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Provider-Signature",
+                "value": "(set by the pre-request script: t=<time>,v1=<HMAC-SHA256>)",
+                "description": "HMAC-SHA256 over '<timestamp>.<raw body>' with the provider signing secret."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{evt_id}}\",\n  \"type\": \"call.completed\",\n  \"occurred_at\": \"{{occurred_at}}\",\n  \"sequence\": \"{{seq}}\",\n  \"call\": {\n    \"id\": \"{{call_id}}\",\n    \"direction\": \"inbound\",\n    \"status\": \"completed\",\n    \"from\": \"+15550000001\",\n    \"to\": \"+15550000100\",\n    \"started_at\": \"{{started_at}}\",\n    \"ended_at\": \"{{ended_at}}\",\n    \"duration_seconds\": {{duration}}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/webhooks/providers/{{provider}}/{{acme_account}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "webhooks",
+                "providers",
+                "{{provider}}",
+                "{{acme_account}}"
+              ]
+            },
+            "description": "Same call, older sequence. Expected: 202 at ingestion, then ignored by the worker (stale_ignored). The call keeps 200s."
+          }
+        },
+        {
+          "name": "5. BAD signature",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const SECRET = 'whsec_wrong_secret_not_the_real_one';",
+                  "if (!pm.collectionVariables.get('last_evt_id')) throw new Error('Run \"1. Send NEW call event\" first.');",
+                  "pm.variables.set('evt_id', pm.collectionVariables.get('last_evt_id'));",
+                  "pm.variables.set('occurred_at', pm.collectionVariables.get('last_occurred_at'));",
+                  "pm.variables.set('seq', pm.collectionVariables.get('last_seq'));",
+                  "pm.variables.set('call_id', pm.collectionVariables.get('last_call_id'));",
+                  "pm.variables.set('started_at', pm.collectionVariables.get('last_started_at'));",
+                  "pm.variables.set('ended_at', pm.collectionVariables.get('last_ended_at'));",
+                  "pm.variables.set('duration', pm.collectionVariables.get('last_duration'));",
+                  "",
+                  "// Sign exactly the text that will be sent, then send that same text.",
+                  "const body = pm.variables.replaceIn(pm.request.body.raw);",
+                  "pm.request.body.update(body);",
+                  "const ts = Math.floor(Date.now() / 1000);",
+                  "const sig = CryptoJS.HmacSHA256(ts + '.' + body, SECRET).toString(CryptoJS.enc.Hex);",
+                  "const header = 't=' + ts + ',v1=' + sig;",
+                  "pm.request.headers.upsert({ key: 'X-Provider-Signature', value: header });",
+                  "console.log('REQUEST BODY:\\n' + body);",
+                  "console.log('X-Provider-Signature: ' + header);",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('rejected (not 2xx)', () => pm.expect(pm.response.code).to.be.within(400, 499));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Provider-Signature",
+                "value": "(set by the pre-request script: t=<time>,v1=<HMAC-SHA256>)",
+                "description": "HMAC-SHA256 over '<timestamp>.<raw body>' with the provider signing secret."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{evt_id}}\",\n  \"type\": \"call.completed\",\n  \"occurred_at\": \"{{occurred_at}}\",\n  \"sequence\": \"{{seq}}\",\n  \"call\": {\n    \"id\": \"{{call_id}}\",\n    \"direction\": \"inbound\",\n    \"status\": \"completed\",\n    \"from\": \"+15550000001\",\n    \"to\": \"+15550000100\",\n    \"started_at\": \"{{started_at}}\",\n    \"ended_at\": \"{{ended_at}}\",\n    \"duration_seconds\": {{duration}}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/webhooks/providers/{{provider}}/{{acme_account}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "webhooks",
+                "providers",
+                "{{provider}}",
+                "{{acme_account}}"
+              ]
+            },
+            "description": "Signed with the wrong secret. Expected: rejected, nothing stored."
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Dashboard reads (Acme)",
+      "item": [
+        {
+          "name": "Stats",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/dashboard/stats",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "dashboard",
+                "stats"
+              ]
+            },
+            "description": "Counts by status."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List events",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/events?limit=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Newest first. Filters: status, q, event_type, limit, offset."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Event detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/events/{{event_uuid}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "events",
+                "{{event_uuid}}"
+              ]
+            },
+            "description": "Uses the event id saved by step 1."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List calls",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/calls",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "calls"
+              ]
+            },
+            "description": "One row per call. After steps 3 and 4 the duration should be 200s."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Usage",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/usage",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "usage"
+              ]
+            },
+            "description": "Per-workspace usage and corrections."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Workspace",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/workspace",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "workspace"
+              ]
+            },
+            "description": "Never returns key hashes."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Provider accounts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/provider-accounts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "provider-accounts"
+              ]
+            },
+            "description": "Only the last 4 characters of a secret are shown."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Failures, retries, DLQ, replay",
+      "description": "Run \"Fail event\" five times to move the event into the dead-letter queue, then replay it.",
+      "item": [
+        {
+          "name": "Fail event (with reason)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/events/{{event_uuid}}/fail",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "events",
+                "{{event_uuid}}",
+                "fail"
+              ]
+            },
+            "description": "Records a processing failure and schedules a backoff retry. Repeat 5 times to reach the DLQ.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"error_message\": \"Downstream service unavailable: HTTP 503 (simulated)\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 failed', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retry event now",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/events/{{event_uuid}}/retry",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "events",
+                "{{event_uuid}}",
+                "retry"
+              ]
+            },
+            "description": "Schedules a retry for a failed event."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List dead-letter events",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/dlq",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "dlq"
+              ]
+            },
+            "description": "Events with 5 or more failures."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Replay from DLQ",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/dlq/{{event_uuid}}/replay",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "dlq",
+                "{{event_uuid}}",
+                "replay"
+              ]
+            },
+            "description": "Resets the failure count and puts the event back to received."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('replayed', () => pm.expect(pm.response.json().status).to.eql('replayed'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Customer webhooks (outbound)",
+      "item": [
+        {
+          "name": "List endpoints",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/customer-webhooks/endpoints",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "customer-webhooks",
+                "endpoints"
+              ]
+            },
+            "description": "The seeded endpoint points at the built-in demo receiver."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create 2nd endpoint (expect 409: one active endpoint per workspace)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/customer-webhooks/endpoints",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "customer-webhooks",
+                "endpoints"
+              ]
+            },
+            "description": "A workspace may have only one active customer endpoint. Creating another returns 409 'disable it first'. To change destination, disable the old one, then create.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"http://localhost:3000/demo/receiver/postman\",\n  \"secret\": \"whsec_postman_demo_0123456789abcdef\",\n  \"description\": \"Postman demo endpoint\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 conflict: only one active endpoint per workspace', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List deliveries",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/customer-webhooks/deliveries",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "customer-webhooks",
+                "deliveries"
+              ]
+            },
+            "description": "Each delivery shows status, attempt number and HTTP response."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().deliveries || [];",
+                  "if (d.length) pm.collectionVariables.set('delivery_id', d[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retry delivery",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/customer-webhooks/deliveries/{{delivery_id}}/retry",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "customer-webhooks",
+                "deliveries",
+                "{{delivery_id}}",
+                "retry"
+              ]
+            },
+            "description": "Retries a failed delivery."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('handled', () => pm.expect(pm.response.code).to.be.oneOf([200, 400, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Replay delivery",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/customer-webhooks/deliveries/{{delivery_id}}/replay",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "customer-webhooks",
+                "deliveries",
+                "{{delivery_id}}",
+                "replay"
+              ]
+            },
+            "description": "Sends a delivery again as a new attempt."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('handled', () => pm.expect(pm.response.code).to.be.oneOf([200, 400, 409]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Tenant isolation (use Globex key)",
+      "description": "Globex must never see Acme data. Both requests use the Globex API key against an Acme event id.",
+      "item": [
+        {
+          "name": "Globex: list events (must not contain Acme)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{globex_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/events?limit=50",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            },
+            "description": "Acme's events must not appear here."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const ids = (pm.response.json().events || []).map(e => e.id);",
+                  "pm.test('Acme event is not visible', () => pm.expect(ids).to.not.include(pm.collectionVariables.get('event_uuid')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Globex: read an Acme event by id (must be 404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{globex_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/events/{{event_uuid}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "events",
+                "{{event_uuid}}"
+              ]
+            },
+            "description": "Row-level security hides it, so it is not found."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 not found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Globex: list calls",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{globex_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/calls",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "calls"
+              ]
+            },
+            "description": "Only Globex calls."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "No API key (must be 401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/events",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "events"
+              ]
+            },
+            "description": "Missing key is rejected."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Demo helpers (DEMO_TEST_EVENT_ENABLED=true)",
+      "item": [
+        {
+          "name": "Send one sample event",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/demo/test-event",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "demo",
+                "test-event"
+              ]
+            },
+            "description": "Server signs and ingests a sample event."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('accepted', () => pm.expect(pm.response.code).to.be.oneOf([200, 202]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Run the 10-call scenario",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/demo/scenario",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "demo",
+                "scenario"
+              ]
+            },
+            "description": "10 calls, 3 duplicates, 1 late update, 1 stale event.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('accepted', () => pm.expect(pm.response.json().status).to.eql('accepted'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Re-send an event as duplicate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/demo/duplicate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "demo",
+                "duplicate"
+              ]
+            },
+            "description": "Re-signs a stored event through the real ingestion path.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event_id\": \"{{event_uuid}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('handled', () => pm.expect(pm.response.code).to.be.oneOf([200, 202]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

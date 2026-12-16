@@ -423,3 +423,35 @@ Dashboard API (all workspace-scoped by API key): `GET /v1/dashboard/stats`,
 `/v1/provider-accounts` never return key hashes or signing secrets.
 
 See [DEMO.md](DEMO.md) for the step-by-step interview walkthrough.
+
+### Live updates (no polling)
+
+The dashboard does not poll. A screen loads its data when you open it, and the
+API pushes a small "something changed" message over server-sent events
+(`GET /v1/stream`, authenticated with the same API key, scoped to the caller's
+workspace). It fires when a provider event is ingested, when the worker claims
+or finishes it, and after any successful write (dashboard, Postman, scripts).
+The dashboard then reloads what is on screen. A **Live** pill in the top bar
+shows the connection state. The change bus is in-process
+(`src/services/change-bus.ts`): a worker running as a separate process cannot
+signal the API, so in that setup the screen updates on the next write or manual
+refresh. Cross-process push would use Postgres `LISTEN/NOTIFY`.
+
+## Postman collection
+
+`postman/rana-call-events.postman_collection.json` exercises the whole flow
+against a running API (`npm run dev`). Import it into Postman (the Desktop
+Agent or desktop app is needed to reach `localhost`) or run it in a terminal:
+
+```bash
+npx newman run postman/rana-call-events.postman_collection.json --delay-request 2200
+```
+
+Folders run in order: health; signed inbound webhooks (new, duplicate, late,
+stale, bad signature); dashboard reads; failures, DLQ and replay; customer
+webhooks; tenant isolation with the second workspace's key (an Acme event id is
+a 404, a missing key is a 401); demo helpers. The Body tab shows the real
+payload. A pre-request script fills in the changing fields, signs the exact
+body with HMAC-SHA256 (`<timestamp>.<body>`) and sets `X-Provider-Signature`;
+the Console shows the final body and header. The keys and secrets in the
+collection are the public development values printed by `npm run db:seed`.
