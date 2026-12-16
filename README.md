@@ -424,6 +424,30 @@ Dashboard API (all workspace-scoped by API key): `GET /v1/dashboard/stats`,
 
 See [DEMO.md](DEMO.md) for the step-by-step interview walkthrough.
 
+### Example data on every page
+
+The demo starts empty. When you want every page populated, click **Load examples
+of every state** on the Live Demo page (or `POST /v1/demo/examples`, demo mode
+only). Each example goes through the real pipeline. To load them automatically
+on startup into workspaces that have no events, set
+`DEMO_LOAD_EXAMPLES_ON_START=true` (default `false`; a restart adds nothing
+twice):
+
+| Example | Where to see it |
+|---|---|
+| Two successes (inbound and outbound) | Events, Calls, Usage, Deliveries (delivered) |
+| Processing failed once, retry waiting | Retries |
+| Failed five times, in the dead-letter queue | Dead Letter Queue (use **Replay**) |
+| Pushed to the DLQ, replayed, processed again | Events (2 attempts) |
+| Webhook fails twice, then delivered | Deliveries (3 attempts) |
+| Webhook fails until the retry limit, dead-lettered | Deliveries (use **Replay**) |
+
+The demo receiver (`POST /demo/receiver/:name`) fails on purpose for calls whose
+id contains `_flaky` (first 2 attempts) or `_dead` (first 5). Retry delays for
+customer webhooks are short in `.env` (`CUSTOMER_WEBHOOK_RETRY_BASE_DELAY_MS`,
+`CUSTOMER_WEBHOOK_RETRY_INTERVAL_MS`) so these states appear within about 30
+seconds.
+
 ### Live updates (no polling)
 
 The dashboard does not poll. A screen loads its data when you open it, and the

@@ -1326,6 +1326,42 @@
       "name": "6. Demo helpers (DEMO_TEST_EVENT_ENABLED=true)",
       "item": [
         {
+          "name": "Load examples of every state",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('accepted', () => pm.expect(pm.response.code).to.eql(202));",
+                  "pm.test('7 examples', () => pm.expect(pm.response.json().examples.length).to.eql(7));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{acme_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/demo/examples",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "demo",
+                "examples"
+              ]
+            },
+            "description": "One example of every state through the real pipeline: success, processing failed with a retry waiting, dead-letter queue, replayed, and a webhook that is retried then delivered or dead-lettered. In demo mode the API already loads these on startup into empty workspaces."
+          }
+        },
+        {
           "name": "Send one sample event",
           "request": {
             "method": "POST",
