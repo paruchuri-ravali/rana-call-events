@@ -5,6 +5,7 @@ import { createScopedSql } from "./db/workspace-scope.js";
 import { createDbClient, pingDatabase } from "./db/client.js";
 import { createPostgresWebhookRepository } from "./db/repositories/provider-events.js";
 import { createApp } from "./http/app.js";
+import { createDemoTestEventService } from "./services/demo-test-event.service.js";
 import { decodeEncryptionKey } from "./helpers/crypto.js";
 import { toLogError } from "./helpers/errors.js";
 import { createLogger } from "./helpers/logger.js";
@@ -126,6 +127,46 @@ async function main(): Promise<void> {
       "server_started",
     );
   });
+
+  // Demo mode: a freshly reset database starts with an example of every state
+  // instead of empty pages. Only workspaces with no events are touched, so a
+  // restart never adds duplicates. Delayed slightly so the built-in webhook
+  // receiver on this server is already accepting connections.
+  if (
+    config.DEMO_TEST_EVENT_ENABLED &&
+    config.DEMO_LOAD_EXAMPLES_ON_START &&
+    config.PROVIDER_WORKER_ENABLED
+  ) {
+    const demoService = createDemoTestEventService({
+      repository: createPostgresWebhookRepository(sql),
+      webhookService,
+      encryptionKey,
+    });
+    setTimeout(() => {
+      void (async () => {
+        const empty = await db.sql<{ id: string }[]>`
+          SELECT w.id
+          FROM workspaces w
+          WHERE EXISTS (
+                  SELECT 1 FROM provider_accounts pa
+                  WHERE pa.workspace_id = w.id AND pa.enabled
+                )
+            AND NOT EXISTS (
+                  SELECT 1 FROM provider_events pe WHERE pe.workspace_id = w.id
+                )
+        `;
+        for (const { id } of empty) {
+          await demoService.sendExamples(id, logger, config.RETRY_MAX_ATTEMPTS);
+          logger.info({ workspaceId: id }, "demo_examples_loaded");
+        }
+      })().catch((error: unknown) => {
+        logger.warn(
+          { err: error instanceof Error ? error.message : String(error) },
+          "demo_examples_on_start_failed",
+        );
+      });
+    }, 1500).unref();
+  }
 
   let shuttingDown = false;
 

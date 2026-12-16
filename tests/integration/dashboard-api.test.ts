@@ -573,6 +573,57 @@ describe("demo scenario", () => {
   });
 });
 
+describe("demo examples", () => {
+  it("creates one example of every state through the real pipeline", async () => {
+    const res = await app.request("/v1/demo/examples", { method: "POST", headers: AUTH_A });
+    expect(res.status).toBe(202);
+    const json = (await res.json()) as any;
+    expect(json.examples.map((e: any) => e.key)).toEqual([
+      "success_inbound",
+      "success_outbound",
+      "webhook_retried",
+      "webhook_dead_letter",
+      "processing_retry_waiting",
+      "event_dead_letter",
+      "event_replayed",
+    ]);
+
+    const worker = createProviderEventWorker(sql, repository, { logger });
+    const eventOf = async (key: string) => {
+      const id = json.examples.find((e: any) => e.key === key).event_id;
+      return ((await (await app.request(`/v1/events/${id}`, { headers: AUTH_A })).json()) as any).event;
+    };
+
+    // The failure steps run in the background once the worker has processed each event.
+    const deadline = Date.now() + 15_000;
+    let retrying: any, dead: any, replayed: any;
+    while (Date.now() < deadline) {
+      await worker.runOnce();
+      retrying = await eventOf("processing_retry_waiting");
+      dead = await eventOf("event_dead_letter");
+      replayed = await eventOf("event_replayed");
+      if (retrying.failure_count === 1 && dead.failure_count >= 5 && replayed.attempt_count >= 2) break;
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    await worker.runOnce();
+
+    // Failed once, with a retry scheduled.
+    expect(retrying.status).toBe("failed");
+    expect(retrying.failure_count).toBe(1);
+    expect(retrying.next_retry_at).not.toBeNull();
+    // In the dead-letter queue.
+    expect(dead.status).toBe("failed");
+    expect(dead.failure_count).toBeGreaterThanOrEqual(5);
+    const dlq = (await (await app.request("/v1/dlq", { headers: AUTH_A })).json()) as any;
+    expect(dlq.events.map((e: any) => e.event_id)).toContain(dead.id);
+    // Replayed through the real replay path and processed again.
+    expect((await eventOf("event_replayed")).status).toBe("processed");
+    expect((await eventOf("event_replayed")).attempt_count).toBeGreaterThanOrEqual(2);
+    // Successes are processed.
+    expect((await eventOf("success_inbound")).status).toBe("processed");
+  });
+});
+
 describe("workspace, provider accounts and event search", () => {
   it("returns the caller's workspace and API keys without any key hash or secret", async () => {
     const res = await app.request("/v1/workspace", { headers: AUTH_A });

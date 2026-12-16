@@ -337,6 +337,28 @@ export class DashboardHandler {
     }
   };
 
+  sendExamples = async (c: Context<AppEnv>) => {
+    if (!this.options.demoEnabled || !this.options.demoService) {
+      throw Errors.notFound("Demo examples are disabled");
+    }
+    try {
+      const result = await this.options.demoService.sendExamples(
+        this.workspaceId(c),
+        c.get("logger"),
+        this.options.dlqThreshold,
+      );
+      return c.json({ status: "accepted", ...result }, 202);
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message.includes("No enabled provider account")
+      ) {
+        throw Errors.notFound(error.message);
+      }
+      throw error;
+    }
+  };
+
   sendTestEvent = async (c: Context<AppEnv>) => {
     if (!this.options.demoEnabled || !this.options.demoService) {
       throw Errors.notFound("Demo test event is disabled");

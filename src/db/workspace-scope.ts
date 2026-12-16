@@ -31,6 +31,16 @@ export interface ScopedSql extends DatabaseSql {
 
 const store = new AsyncLocalStorage<any>();
 
+/**
+ * Runs `fn` outside any workspace scope, even when called from inside a request.
+ * Work that outlives the request (background tasks started by a handler) must
+ * use this: it would otherwise inherit the request's reserved connection, which
+ * is released as soon as the response is sent.
+ */
+export function runOutsideWorkspace<T>(fn: () => T): T {
+  return store.exit(fn);
+}
+
 export function currentWorkspaceConnection(): unknown {
   return store.getStore();
 }

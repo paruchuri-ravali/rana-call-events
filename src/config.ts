@@ -129,6 +129,14 @@ export const envSchema = z
      * Explicit opt-in only; keep disabled in production.
      */
     DEMO_TEST_EVENT_ENABLED: z.stringbool().default(false),
+    /**
+     * Demo mode only, off by default so the demo starts empty. When true, on
+     * startup every workspace with no events gets one example of each state
+     * (success, retry waiting, dead-letter, replayed, webhook retried and
+     * dead-lettered) through the real pipeline. The same set is available on
+     * demand from the Live Demo page and POST /v1/demo/examples.
+     */
+    DEMO_LOAD_EXAMPLES_ON_START: z.stringbool().default(false),
 
     LOG_LEVEL: z
       .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])

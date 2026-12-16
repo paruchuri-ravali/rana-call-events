@@ -90,6 +90,25 @@ export function DemoPage({ onOpenEvent }: { onOpenEvent: (id: string) => void })
   });
 
   const refresh = () => refreshSoon(qc);
+
+  const examples = useMutation({
+    mutationFn: api.sendExamples,
+    onSuccess: () => {
+      toast.success("Loading examples through the real pipeline", {
+        description:
+          "Success, retry waiting, dead-letter, replayed, and webhook retried or dead-lettered. Open Events, Retries, Dead Letter Queue and Deliveries; they fill in over the next 30 seconds.",
+      });
+      refresh();
+    },
+    onError: (err) =>
+      toast.error(
+        err instanceof ApiError && err.status === 404
+          ? "Demo mode is off. Set DEMO_TEST_EVENT_ENABLED=true in .env and restart the API."
+          : err instanceof Error
+            ? err.message
+            : "Could not load examples",
+      ),
+  });
   const e = detail.data?.event;
   const inDlq = !!e && e.status === "failed" && e.failure_count >= DLQ_THRESHOLD;
 
@@ -173,6 +192,17 @@ export function DemoPage({ onOpenEvent }: { onOpenEvent: (id: string) => void })
       <PageHeader
         title="Live Demo Console"
         description="Drive the real pipeline step by step and watch every stage update live. Each button calls the actual backend API."
+        actions={
+          <Button
+            variant="outline"
+            disabled={examples.isPending}
+            onClick={() => examples.mutate()}
+            title="Creates one example of every state through the real pipeline: success, failed with retry waiting, dead-letter, replayed, and webhook retried or dead-lettered"
+          >
+            <Layers className="mr-2 size-4" />
+            {examples.isPending ? "Loading…" : "Load examples of every state"}
+          </Button>
+        }
       />
 
       <div className="grid gap-5 xl:grid-cols-[320px_minmax(0,1fr)_340px]">

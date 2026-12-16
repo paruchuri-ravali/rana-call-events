@@ -42,12 +42,29 @@ export function dashboardRoutes(
   app.post("/v1/demo/test-event", handler.sendTestEvent);
   app.post("/v1/demo/scenario", handler.sendScenario);
   app.post("/v1/demo/duplicate", handler.sendDuplicate);
+  app.post("/v1/demo/examples", handler.sendExamples);
 
   // Built-in receiver so the demo's customer webhooks have somewhere to land.
   // Only mounted in demo mode; unauthenticated by design (it stores nothing).
   if (options.demoEnabled) {
+    // Calls whose id carries a marker fail on purpose so the dashboard can show
+    // retried and dead-lettered deliveries: "_flaky" fails the first 2 attempts,
+    // "_dead" fails the first 5 (the default retry limit), so a later replay
+    // succeeds. Every other call is accepted. Counters live in memory only.
+    const attempts = new Map<string, number>();
     app.post("/demo/receiver/:name", async (c) => {
-      await c.req.arrayBuffer().catch(() => undefined);
+      const body = (await c.req.json().catch(() => null)) as {
+        data?: { provider_call_id?: unknown };
+      } | null;
+      const callId = String(body?.data?.provider_call_id ?? "");
+      const failFirst = callId.includes("_flaky") ? 2 : callId.includes("_dead") ? 5 : 0;
+      if (failFirst > 0) {
+        const attempt = (attempts.get(callId) ?? 0) + 1;
+        attempts.set(callId, attempt);
+        if (attempt <= failFirst) {
+          return c.json({ error: "simulated outage", attempt }, 503);
+        }
+      }
       return c.json({ received: true }, 200);
     });
   }

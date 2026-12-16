@@ -45,6 +45,18 @@ export const BASE_URL =
     "",
   ) || "/api";
 
+export interface ExamplesResponse {
+  status: string;
+  run_id: string;
+  examples: {
+    key: string;
+    label: string;
+    provider_call_id: string;
+    provider_event_id: string;
+    event_id: string;
+  }[];
+}
+
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -528,6 +540,8 @@ export const api = {
       "/v1/demo/duplicate",
       { method: "POST", body: { event_id: eventId } },
     ),
+  sendExamples: () =>
+    apiFetch<ExamplesResponse>("/v1/demo/examples", { method: "POST" }),
   sendScenario: () =>
     apiFetch<ScenarioResponse>("/v1/demo/scenario", { method: "POST" }),
   sendTestEvent: (body: { duration_seconds?: number; status?: string } = {}) =>
