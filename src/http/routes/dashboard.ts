@@ -50,19 +50,26 @@ export function dashboardRoutes(
     // Calls whose id carries a marker fail on purpose so the dashboard can show
     // retried and dead-lettered deliveries: "_flaky" fails the first 2 attempts,
     // "_dead" fails the first 5 (the default retry limit), so a later replay
-    // succeeds. Every other call is accepted. Counters live in memory only.
+    // succeeds. Every other call is accepted. Each failing attempt uses a
+    // different status so the reasons are not all the same. Counters live in
+    // memory only.
+    const FAILURES: Record<string, number[]> = {
+      _flaky: [429, 503],
+      _dead: [429, 500, 502, 503, 504],
+    };
     const attempts = new Map<string, number>();
     app.post("/demo/receiver/:name", async (c) => {
       const body = (await c.req.json().catch(() => null)) as {
         data?: { provider_call_id?: unknown };
       } | null;
       const callId = String(body?.data?.provider_call_id ?? "");
-      const failFirst = callId.includes("_flaky") ? 2 : callId.includes("_dead") ? 5 : 0;
-      if (failFirst > 0) {
+      const marker = Object.keys(FAILURES).find((m) => callId.includes(m));
+      if (marker) {
+        const statuses = FAILURES[marker]!;
         const attempt = (attempts.get(callId) ?? 0) + 1;
         attempts.set(callId, attempt);
-        if (attempt <= failFirst) {
-          return c.json({ error: "simulated outage", attempt }, 503);
+        if (attempt <= statuses.length) {
+          return c.json({ error: "simulated outage", attempt }, statuses[attempt - 1] as 429 | 500 | 502 | 503 | 504);
         }
       }
       return c.json({ received: true }, 200);

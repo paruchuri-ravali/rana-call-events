@@ -461,11 +461,14 @@ export const api = {
     apiFetch<EventDetailResponse>(`/v1/events/${encodeURIComponent(eventId)}`),
   deliveries: (params: {
     status?: string;
+    /** One row per delivery (its newest attempt) instead of every attempt. */
+    latest?: boolean;
     limit?: number;
     offset?: number;
   }) => {
     const qs = new URLSearchParams();
     if (params.status) qs.set("status", params.status);
+    if (params.latest) qs.set("latest", "true");
     qs.set("limit", String(params.limit ?? 25));
     qs.set("offset", String(params.offset ?? 0));
     return apiFetch<DeliveriesResponse>(

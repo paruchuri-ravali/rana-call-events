@@ -37,6 +37,12 @@ export function classifyReason(text: string | null | undefined): ReasonCategory 
 /** Plain-English "why did this delivery fail", from stored status + error only. */
 export function explainDelivery(d: Pick<DeliverySummary, "status" | "response_status" | "error">): string | null {
   if (d.status === "delivered") return null;
+  if (d.response_status === 429)
+    return "Customer endpoint is rate limiting us (HTTP 429)";
+  if (d.response_status === 502 || d.response_status === 504)
+    return `Customer endpoint's gateway failed or timed out (HTTP ${d.response_status})`;
+  if (d.response_status === 503)
+    return "Customer endpoint is unavailable (HTTP 503)";
   if (d.response_status && d.response_status >= 500)
     return `Customer endpoint returned HTTP ${d.response_status} (server error)`;
   if (d.response_status && d.response_status >= 400)

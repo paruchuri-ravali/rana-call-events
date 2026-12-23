@@ -27,7 +27,7 @@ export function DeliveriesPage({ onOpenEvent }: { onOpenEvent: (id: string) => v
   const query = useQuery({
     queryKey: ["deliveries", status, page],
     queryFn: () =>
-      api.deliveries({ status: status === "all" ? undefined : status, limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
+      api.deliveries({ status: status === "all" ? undefined : status, latest: true, limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
     placeholderData: (p) => p,
   });
   useHandleUnauthorized(query.error);
@@ -54,18 +54,18 @@ export function DeliveriesPage({ onOpenEvent }: { onOpenEvent: (id: string) => v
     <div className="space-y-6">
       <PageHeader
         title="Deliveries"
-        description="Signed webhooks sent to your customer endpoints after each call is processed. Every attempt is recorded with its HTTP response."
+        description="Signed webhooks sent to your customer endpoints after each call is processed. Each row is a delivery in its current state; open the event to see every attempt and its HTTP response."
       />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard label="Delivered" value={dl?.delivered ?? "—"} icon={CheckCircle2} tone="green" progress={total ? ((dl?.delivered ?? 0) / total) * 100 : 0} hint={total ? `${(((dl?.delivered ?? 0) / total) * 100).toFixed(0)}% success` : undefined} />
         <MetricCard label="Failed (retrying)" value={dl?.failed ?? "—"} icon={XCircle} tone="amber" />
-        <MetricCard label="Dead-lettered" value={dl?.deadLetter ?? "—"} icon={Skull} tone={dl?.deadLetter ? "red" : "slate"} />
+        <MetricCard label="Webhook dead letters" value={dl?.deadLetter ?? "—"} icon={Skull} tone={dl?.deadLetter ? "red" : "slate"} />
         <MetricCard label="Endpoint" value={endpoints.data?.endpoints[0] ? "Active" : "None"} icon={Globe} tone="blue" hint={endpoints.data?.endpoints[0]?.url} />
       </div>
 
       <Panel flush>
         <div className="flex items-center justify-between border-b border-slate-100 p-4">
-          <p className="flex items-center gap-2 text-sm text-slate-500"><Webhook className="size-4" /> Each attempt signed with HMAC-SHA256</p>
+          <p className="flex items-center gap-2 text-sm text-slate-500"><Webhook className="size-4" /> Every attempt is signed with HMAC-SHA256</p>
           <div className="inline-flex rounded-lg bg-slate-100 p-0.5">
             {FILTERS.map((f) => (
               <button

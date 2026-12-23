@@ -103,6 +103,8 @@ export interface CustomerWebhookRepository {
     status?: string;
     endpointId?: string;
     sourceEventId?: string;
+    /** One row per delivery (its newest attempt) instead of every attempt. */
+    latestOnly?: boolean;
     limit: number;
     offset: number;
   }): Promise<{ items: WebhookDeliveryRecord[]; total: number }>;
@@ -343,6 +345,17 @@ export function createPostgresCustomerWebhookRepository(
       const sourceClause = input.sourceEventId
         ? sql`AND source_event_id = ${input.sourceEventId}`
         : sql``;
+      // Each attempt is its own row. A delivery's current state is its newest
+      // attempt, so older failed attempts (already retried) are left out.
+      const latestClause = input.latestOnly
+        ? sql`AND NOT EXISTS (
+            SELECT 1 FROM webhook_deliveries newer
+            WHERE newer.workspace_id = webhook_deliveries.workspace_id
+              AND newer.source_event_id = webhook_deliveries.source_event_id
+              AND newer.endpoint_id = webhook_deliveries.endpoint_id
+              AND newer.attempt_number > webhook_deliveries.attempt_number
+          )`
+        : sql``;
 
       const [countRow] = await sql<{ total: number }[]>`
         SELECT count(*)::int AS total
@@ -351,6 +364,7 @@ export function createPostgresCustomerWebhookRepository(
           ${statusClause}
           ${endpointClause}
           ${sourceClause}
+          ${latestClause}
       `;
 
       const rows = await sql<DeliveryRow[]>`
@@ -363,6 +377,7 @@ export function createPostgresCustomerWebhookRepository(
           ${statusClause}
           ${endpointClause}
           ${sourceClause}
+          ${latestClause}
         ORDER BY created_at DESC
         LIMIT ${input.limit}
         OFFSET ${input.offset}

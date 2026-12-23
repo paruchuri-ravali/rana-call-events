@@ -18,6 +18,7 @@ import {
 } from "@/components/kit";
 import {
   buildHistory,
+  DeliveryCallout,
   ErrorCallout,
   HistoryList,
   LifecycleFacts,
@@ -188,6 +189,8 @@ export function EventDrawer({
               </div>
             </div>
           </Panel>
+
+          <DeliveryCallout deliveries={d.deliveries} />
 
           {e.last_error ? (
             <ErrorCallout message={e.last_error} failures={e.failure_count} />

@@ -36,8 +36,8 @@ export function DlqPage({ onOpenEvent }: { onOpenEvent: (id: string) => void }) 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Dead Letter Queue"
-        description="Events that exhausted automatic retries. They are permanently failed until someone fixes the cause and replays them — replay is audited and atomic."
+        title="Dead Letter Queue (events)"
+        description="Events whose processing failed repeatedly and exhausted automatic retries. They stay failed until someone fixes the cause and replays them. Customer webhooks that were dead-lettered are separate: see Deliveries."
       />
       <div className="grid gap-4 sm:grid-cols-3">
         <MetricCard label="Permanently failed" value={query.data?.count ?? "—"} icon={Skull} tone={events.length ? "red" : "slate"} hint="Retries exhausted" />

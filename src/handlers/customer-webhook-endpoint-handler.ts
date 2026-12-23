@@ -115,6 +115,7 @@ export class CustomerWebhookEndpointHandler {
       status: c.req.query("status") ?? undefined,
       endpointId: c.req.query("endpoint_id") ?? undefined,
       sourceEventId: c.req.query("source_event_id") ?? undefined,
+      latestOnly: c.req.query("latest") === "true",
       limit,
       offset,
     });

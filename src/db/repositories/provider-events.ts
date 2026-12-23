@@ -647,6 +647,13 @@ export function createPostgresWebhookRepository(
           count(*) FILTER (WHERE status = 'dead_letter')::int AS dead_letter
         FROM webhook_deliveries
         WHERE workspace_id = ${workspaceId}
+          AND NOT EXISTS (
+            SELECT 1 FROM webhook_deliveries newer
+            WHERE newer.workspace_id = webhook_deliveries.workspace_id
+              AND newer.source_event_id = webhook_deliveries.source_event_id
+              AND newer.endpoint_id = webhook_deliveries.endpoint_id
+              AND newer.attempt_number > webhook_deliveries.attempt_number
+          )
       `;
 
       return {

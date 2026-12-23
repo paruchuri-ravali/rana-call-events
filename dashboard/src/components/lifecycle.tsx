@@ -1,6 +1,6 @@
-import { AlertTriangle, Check, Loader2, X } from "lucide-react";
-import type { EventDetailResponse } from "@/lib/api";
-import { classifyReason } from "@/lib/failure";
+import { AlertTriangle, Check, CheckCircle2, Loader2, Skull, Timer, X } from "lucide-react";
+import type { EventDelivery, EventDetailResponse } from "@/lib/api";
+import { classifyReason, explainDelivery } from "@/lib/failure";
 import { cn, elapsed, formatDateTime } from "@/lib/utils";
 
 type StageState = "done" | "current" | "failed" | "pending";
@@ -284,5 +284,70 @@ export function ErrorCallout({ message, failures }: { message: string; failures:
         <p className="mt-2 break-words rounded bg-white/70 px-2 py-1 font-mono text-xs text-red-800">{message}</p>
       </div>
     </div>
+  );
+}
+
+/**
+ * Processing and webhook delivery are separate pipelines. An event can be
+ * processed successfully while its customer webhook is failing or dead-lettered.
+ * This says so in one place instead of leaving it to the history list.
+ */
+export function DeliveryCallout({ deliveries }: { deliveries: EventDelivery[] }) {
+  if (!deliveries.length) return null;
+  // Newest attempt per endpoint is that delivery's current state.
+  const latest = new Map<string, EventDelivery>();
+  for (const d of deliveries) {
+    const cur = latest.get(d.endpoint_id);
+    if (!cur || d.attempt_number > cur.attempt_number) latest.set(d.endpoint_id, d);
+  }
+  return (
+    <>
+      {[...latest.values()].map((d) => {
+        const failedBefore = deliveries.filter(
+          (x) => x.endpoint_id === d.endpoint_id && x.status !== "delivered",
+        ).length;
+        const reason = explainDelivery(d);
+        if (d.status === "dead_letter") {
+          return (
+            <div key={d.id} className="flex gap-3 rounded-lg border border-red-200 bg-red-50 p-4">
+              <Skull className="mt-0.5 size-5 shrink-0 text-red-600" />
+              <div>
+                <p className="text-sm font-medium text-red-800">
+                  Event processed successfully. Its customer webhook was dead-lettered after {d.attempt_number} attempts.
+                </p>
+                {reason ? <p className="mt-0.5 text-xs text-red-700">Last reason: {reason}</p> : null}
+                <p className="mt-1 text-xs text-red-700">
+                  The call and its usage are saved and are not affected. Fix the customer endpoint, then use Replay on the Deliveries page. This is not the Dead Letter Queue, which lists events that failed processing.
+                </p>
+              </div>
+            </div>
+          );
+        }
+        if (d.status === "failed") {
+          return (
+            <div key={d.id} className="flex gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
+              <Timer className="mt-0.5 size-5 shrink-0 text-amber-600" />
+              <div>
+                <p className="text-sm font-medium text-amber-800">
+                  Event processed successfully. Its customer webhook failed on attempt {d.attempt_number} and will be retried.
+                </p>
+                {reason ? <p className="mt-0.5 text-xs text-amber-700">Reason: {reason}</p> : null}
+              </div>
+            </div>
+          );
+        }
+        if (d.status === "delivered" && failedBefore > 0) {
+          return (
+            <div key={d.id} className="flex gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
+              <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600" />
+              <p className="text-sm font-medium text-emerald-800">
+                Customer webhook delivered on attempt {d.attempt_number} after {failedBefore} failed attempt{failedBefore === 1 ? "" : "s"}.
+              </p>
+            </div>
+          );
+        }
+        return null;
+      })}
+    </>
   );
 }
